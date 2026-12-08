@@ -60,6 +60,11 @@ export function renderSettings(root) {
     row("Gamla nivån", inp(s, "oldLevelMg", "number"), "mg/dag"),
     prods));
 
+  /* Allergier */
+  root.append(card("Allergier & överkänslighet",
+    h("label", { class: "srow col" }, h("span", null, "Visas i varningar och i rapporten till vården"),
+      (() => { const t = h("textarea", { rows: 3 }); t.value = s.allergies || ""; t.onchange = () => { s.allergies = t.value; save(); toast("Sparat ✓", 1200); }; return t; })())));
+
   /* Fas & plan */
   root.append(card("Fas & plan",
     h("p", null, "Nuvarande fas: ", h("b", null, s.phase.name), " sedan " + s.phase.start),

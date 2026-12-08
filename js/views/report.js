@@ -64,6 +64,7 @@ export function buildReport(fromK, toK) {
   const bpList = ev.filter(e => e.t === "bp"), hv = ev.filter(e => e.t === "hives"), sym = ev.filter(e => e.t === "sym"), meds = ev.filter(e => e.t === "med");
   let o = `<h1>Egenlogg – reflux, sömn, nikotin, blodtryck & hud</h1>
   <div class="muted">Period ${fromK} – ${toK} (${days.length} dagar, ${used.length} med loggning) · Skapad ${dk()} ${hm(Date.now())} · Fas: ${esc(s.phase.name)} sedan ${s.phase.start}</div>`;
+  if (s.allergies) o += `<h2>Allergier / överkänslighet</h2><p><b>${esc(s.allergies)}</b></p>`;
   if (s.planNotes) o += `<h2>Plan / ordinationer</h2><p>${esc(s.planNotes).replace(/\n/g, "<br>")}</p>`;
 
   o += `<h2>Sammanfattning</h2><div class="kpis">

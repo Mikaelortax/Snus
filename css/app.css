@@ -143,6 +143,7 @@ nav.tabs a.on span{transform:scale(1.12)}
 
 .warncard summary{font-weight:700;cursor:pointer}
 .warncard p{font-size:.88rem}
+.warncard p.d{border-left:4px solid var(--danger);padding:8px 10px;background:rgba(239,68,68,.1);border-radius:8px}
 
 /* Dagbok */
 .datenav{display:flex;align-items:center;justify-content:space-between;margin:12px 0;text-align:center}

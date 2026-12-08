@@ -151,7 +151,7 @@ export function renderToday(root) {
     h("div", { html: `
       <p><b>Ring 112</b> vid bröstsmärta med andnöd, kallsvett, illamående eller smärta som strålar ut i arm, käke eller rygg. Även vid svullnad i tunga/svalg eller andningsbesvär (allergisk reaktion).</p>
       <p><b>Kontakta vårdcentralen / 1177</b> om du får svårt att svälja mat (det fastnar), går ner i vikt utan att försöka, kräks blod eller kaffesumpsliknande, får svart avföring, om besvären inte blir bättre trots behandlingen – eller om blodtrycket ligger på 180/110 eller högre.</p>
-      <p class="small">Undvik NSAID (Ipren, Treo, Naproxen, Voltaren). Paracetamol (Alvedon) är alternativet.</p>` })));
+      <p class="d"><b>Allergi:</b> ${S().allergies ? S().allergies.replace(/[<>&]/g, "") : "–"}. Ta aldrig Ipren, Treo, Magnecyl, Naproxen, Voltaren eller annan NSAID. Paracetamol (Alvedon) är alternativet – kontrollera att det inte är brustabletter med citronsyra.</p>` })));
 
   updateTimer();
 }

@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS = {
     { id: "deslo", name: "Desloratadin", dose: "", kind: "scheduled", times: ["07:30"], everyDays: 1, startDate: TODAY, note: "Mot utslagen", active: true },
     { id: "novalucol", name: "Novalucol", dose: "", kind: "prn", times: [], everyDays: 1, startDate: TODAY, note: "Syraneutraliserande vid smärta", active: true },
     { id: "galieve", name: "Galieve", dose: "", kind: "prn", times: [], everyDays: 1, startDate: TODAY, note: "Lägger ett lock – bra inför natten", active: true },
-    { id: "alvedon", name: "Alvedon", dose: "", kind: "prn", times: [], everyDays: 1, startDate: TODAY, note: "Paracetamol – inte Ipren/Treo", active: true }
+    { id: "alvedon", name: "Alvedon", dose: "", kind: "prn", times: [], everyDays: 1, startDate: TODAY, note: "Paracetamol – ALDRIG Ipren/Treo/NSAID (ASA-allergi)", active: true }
   ],
   bp: { enabled: true, everyDays: 2, time: "08:00", startDate: TODAY },
   checks: [
@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS = {
   ],
   phase: { name: "Månad 1", start: TODAY },
   planNotes: "",
+  allergies: "Acetylsalicylsyra (ASA) och citronsyra – tål inte Ipren, Treo eller annan NSAID",
   wakeLock: false,
   tipSnoozeUntil: null
 };

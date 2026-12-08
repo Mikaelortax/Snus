@@ -121,7 +121,8 @@ export function resolveSymptom(id, ts = Date.now()) {
 export const openSymptoms = () => eventsOn(dk(), "sym").concat(eventsOn(dk(Date.now() - 86400000), "sym")).filter(s => !s.end && Date.now() - s.ts < 12 * 3600000);
 
 /* ================= MEDICIN ================= */
-const NSAID = /ipren|ibuprofen|treo|naproxen|pronaxen|diklofenak|voltaren|acetylsalicyl|magnecyl|bamyl|alindrin|orudis|ketoprofen/i;
+const NSAID = /ipren|ibuprofen|ibumetin|treo|naproxen|pronaxen|naprosyn|diklofenak|voltaren|eeze|acetylsalicyl|asa\b|aspirin|magnecyl|bamyl|albyl|alindrin|orudis|ketoprofen|celecoxib|etorikoxib|arcoxia|nsaid/i;
+const CITRIC = /brus|citron|citric|e ?330/i;
 export async function logMed(id, opts = {}) {
   const m = med(id);
   addEvent({ t: "med", med: id, name: m ? m.name : id, dose: m?.dose || "", ts: opts.ts || Date.now() });
@@ -153,14 +154,19 @@ export async function medPicker() {
 }
 async function otherMed() {
   const v = await formModal("💊 Annan medicin", [
+    { type: "info", cls: "dangerinfo", html: "Allergi: " + esc(S().allergies || "") + ". Kolla alltid innehållet – fråga apoteket vid osäkerhet." },
     { k: "name", label: "Namn", type: "text", placeholder: "t.ex. Alvedon 500 mg" },
     { k: "dose", label: "Dos", type: "text", placeholder: "t.ex. 2 tabletter" },
     { k: "ts", label: "Tid", type: "datetime" }
   ], { validate: x => !x.name ? "Skriv namnet" : null });
   if (!v) return;
   if (NSAID.test(v.name)) {
+    playSound("danger"); vibrate([400, 100, 400]);
+    const ok = await confirmBox("🚫 Allergi – NSAID", "<p class='d'><b>Du är allergisk mot acetylsalicylsyra.</b> Ipren, Treo, Magnecyl, Naproxen, Voltaren och andra NSAID kan ge samma reaktion – t.ex. utslag, svullnad eller andningsbesvär – och förvärrar dessutom magkatarr och reflux.<br><br>Har du redan tagit det och får svullnad i ansikte/tunga/svalg eller svårt att andas: <b>ring 112</b>. Vid andra besvär: ring 1177.</p>", "Logga ändå (redan tagen)", "Avbryt", true);
+    if (!ok) return;
+  } else if (CITRIC.test(v.name + " " + (v.dose || ""))) {
     playSound("warn");
-    const ok = await confirmBox("⚠️ NSAID-preparat", "<p class='w'>Vårdcentralen har sagt att du ska <b>undvika NSAID</b> (Ipren, Treo, Naproxen, Voltaren m.fl.) – de kan förvärra magkatarr och reflux. Paracetamol (Alvedon) är alternativet.</p>", "Logga ändå", "Avbryt", true);
+    const ok = await confirmBox("⚠️ Citronsyra?", "<p class='w'>Brustabletter och vissa smaksatta läkemedel innehåller ofta <b>citronsyra</b> (E330), som du är allergisk mot. Kontrollera innehållsförteckningen eller fråga på apoteket.</p>", "Logga ändå", "Avbryt", true);
     if (!ok) return;
   }
   addEvent({ t: "med", med: "other", name: v.name, dose: v.dose, ts: v.ts });
@@ -188,6 +194,7 @@ function saveFood(v) {
   if (v.ts >= mealStopTs(now) && v.cat !== "drink") warn.push("efter matstopp");
   if ((v.items || []).includes("Kaffe") && v.ts >= coffeeStopTs(now)) warn.push("kaffe efter kaffestopp");
   if (v.ts >= mealStopTs(now) && (v.items || []).some(i => ["Kolsyrat", "Alkohol", "Kaffe", "Juice/citrus"].includes(i))) warn.push("refluxdryck sent");
+  if ((v.items || []).some(i => ["Juice/citrus", "Kolsyrat", "Energidryck"].includes(i))) warn.push("kan innehålla citronsyra (E330)");
   if (warn.length) { playSound("warn"); vibrate([150, 80, 150]); done("Loggat – obs: " + warn.join(", ")); }
   else done("Mat/dryck loggad");
 }
@@ -227,7 +234,7 @@ export async function hives() {
     { k: "itch", label: "Klåda", type: "scale", min: 0, max: 5, ends: ["ingen", "outhärdlig"] },
     { k: "areas", label: "Var?", type: "chips", multi: true, options: HIVE_AREAS, value: [] },
     { k: "swell", label: "Svullnad?", type: "chips", multi: true, options: ["Läppar", "Ögonlock", "Händer/fötter", "Tunga/svalg", "Andningsbesvär"], value: [] },
-    { k: "trigger", label: "Möjlig utlösare", type: "chips", multi: true, options: ["Mat", "Värme/dusch", "Kyla", "Tryck/kläder", "Stress", "Träning", "Medicin", "Infektion", "Vet ej"], value: [] },
+    { k: "trigger", label: "Möjlig utlösare", type: "chips", multi: true, options: ["Mat", "Citronsyra?", "Medicin/ASA?", "Värme/dusch", "Kyla", "Tryck/kläder", "Stress", "Träning", "Infektion", "Vet ej"], value: [] },
     { k: "note", label: "Anteckning", type: "text", placeholder: "t.ex. åt räkor, ny tvål… (ta gärna en bild med kameran)" }
   ], { validate: x => x.sev == null ? "Välj hur mycket utslag (1–5)" : null });
   if (!v) return;
