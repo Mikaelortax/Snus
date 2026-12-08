@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="SnusKoll">
 <title>SnusKoll &amp; Reflux</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f1115'/%3E%3Ccircle cx='50' cy='50' r='30' fill='none' stroke='%2334d399' stroke-width='10'/%3E%3Cpath d='M38 50l9 9 16-18' fill='none' stroke='%2334d399' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="apple-touch-icon" id="appleIcon">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
 <style>
   :root{
     --bg:#0f1115; --card:#181b22; --card2:#1f232c; --line:#2a2f3a;
@@ -330,16 +331,20 @@ function updateNotifBtn(){
   else { b.textContent = "🔔 Aktivera notiser"; b.classList.remove("on"); }
 }
 async function notify(title, body){
-  if (notifState() !== "granted") return;
-  const opts = {body:body, tag:"snuskoll", renotify:true, requireInteraction:true, vibrate:[300,150,300]};
+  if (notifState() !== "granted") return false;
+  const opts = {body:body, tag:"snuskoll", renotify:true, requireInteraction:true,
+                vibrate:[300,150,300], icon:"icon-192.png", badge:"icon-192.png"};
   try{
-    // Om en service worker finns registrerad används den (krävs på vissa Android-webbläsare)
     if ("serviceWorker" in navigator){
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg){ reg.showNotification(title, opts); return; }
+      const reg = swReg || await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise(r => setTimeout(() => r(null), 2000))
+      ]);
+      if (reg){ await reg.showNotification(title, opts); return true; }
     }
     new Notification(title, opts);
-  }catch(e){ /* t.ex. Android Chrome utan SW – ljud + vibration + ruta används istället */ }
+    return true;
+  }catch(e){ return false; }
 }
 
 $("notifBtn").addEventListener("click", async () => {
@@ -356,11 +361,15 @@ $("notifBtn").addEventListener("click", async () => {
   try{
     const r = await Notification.requestPermission();
     updateNotifBtn();
-    if (r === "granted"){ notify("SnusKoll", "Notiser är aktiverade ✅"); toast("Notiser aktiverade ✅"); }
+    if (r === "granted"){
+      const ok = await notify("SnusKoll", "Notiser är aktiverade ✅");
+      toast(ok ? "Notiser aktiverade ✅" : "Tillstånd givet, men notisen kunde inte visas – prova att lägga appen på hemskärmen.");
+    }
   }catch(e){ toast("Kunde inte aktivera notiser."); }
 });
 $("soundBtn").addEventListener("click", () => {
   playSound("done"); vibrate([300,150,300]);
+  if (notifState() === "granted") notify("🔊 Testnotis", "Så här ser SnusKolls notiser ut.");
   toast("🔊 Ljudtest – hörde du signalen?");
 });
 
@@ -738,33 +747,11 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden){ ens
 window.addEventListener("focus", renderAll);
 document.addEventListener("touchstart", ensureAudio, {once:true, passive:true});
 
-/* ================= HEMSKÄRM (manifest) ================= */
-(function(){
-  try{
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#0f1115"/><circle cx="256" cy="256" r="150" fill="none" stroke="#34d399" stroke-width="48"/><path d="M196 258l44 44 80-92" fill="none" stroke="#34d399" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    const iconUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-    // PNG-ikon för iOS (kräver PNG)
-    const c = document.createElement("canvas"); c.width = c.height = 180;
-    const g = c.getContext("2d");
-    g.fillStyle = "#0f1115"; g.fillRect(0,0,180,180);
-    g.strokeStyle = "#34d399"; g.lineWidth = 17; g.lineCap = "round"; g.lineJoin = "round";
-    g.beginPath(); g.arc(90,90,53,0,Math.PI*2); g.stroke();
-    g.lineWidth = 14; g.beginPath(); g.moveTo(69,91); g.lineTo(84,106); g.lineTo(112,74); g.stroke();
-    const png = c.toDataURL("image/png");
-    $("appleIcon").setAttribute("href", png);
-    const base = location.href.split("#")[0];
-    const manifest = {
-      name:"SnusKoll & Reflux", short_name:"SnusKoll",
-      start_url: base, scope: base.substring(0, base.lastIndexOf("/")+1),
-      display:"standalone", background_color:"#0f1115", theme_color:"#0f1115",
-      icons:[{src:png, sizes:"180x180", type:"image/png"},{src:iconUrl, sizes:"any", type:"image/svg+xml"}]
-    };
-    const link = document.createElement("link");
-    link.rel = "manifest";
-    link.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
-    document.head.appendChild(link);
-  }catch(e){}
-})();
+/* ================= SERVICE WORKER ================= */
+let swReg = null;
+if ("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").then(r => { swReg = r; }).catch(() => {});
+}
 
 /* ================= START ================= */
 pruneOld();
