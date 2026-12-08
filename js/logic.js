@@ -46,9 +46,22 @@ export function productAllowedNow(p, d = new Date()) {
 
 /* ---------- Timer ---------- */
 export function timer() { return st().timer; }
+/** När kvällszonen börjar idag – null om vi redan är i kvällszonen */
+export function eveningStartTs(now = new Date()) {
+  if (zoneAt(now) === "evening") return null;
+  return tsAt(dk(now), S().zones.eveningStart);
+}
 export function startIn(min) {
   min = min || S().inMin;
-  const n = Date.now(); st().timer = { mode: "in", start: n, end: n + min * 60000, fired: false, min }; save();
+  const n = Date.now(), ev = eveningStartTs();
+  let end = n + min * 60000, capped = false;
+  if (ev && end > ev) { end = ev; capped = true; } // nikotinet ska ut senast när kvällszonen börjar
+  st().timer = { mode: "in", start: n, end, fired: false, min: Math.round((end - n) / 60000), capped }; save();
+}
+/** Blir nästa paus längre än till kvällszonen? Då är det dagens sista nikotinprilla. */
+export function pauseReachesEvening(from = Date.now()) {
+  const ev = eveningStartTs(new Date(from));
+  return !ev || from + pauseNow() * 60000 >= ev; // ingen kvällsstart kvar = redan kvällszon
 }
 /** Pausen mellan nikotinprillor – ökar automatiskt steg för steg */
 export function pauseNow(k = dk()) {
@@ -66,7 +79,11 @@ export function nextPauseStep(k = dk()) {
   return { k: nextK, min: Math.min(s.pauseMaxMin, cur + s.pauseStepMin) };
 }
 export function startPause(from) {
-  const n = from || Date.now(); st().timer = { mode: "pause", start: n, end: n + pauseNow() * 60000, fired: false }; save();
+  const n = from || Date.now(), ev = eveningStartTs(new Date(n));
+  let end = n + pauseNow() * 60000, eod = false;
+  if (!ev) { end = n; eod = true; }                         // redan kvällszon
+  else if (end >= ev) { end = Math.max(n, ev); eod = true; } // pausen går över i kvällszon
+  st().timer = { mode: "pause", start: n, end, fired: false, eod }; save();
 }
 export function stopTimer() { st().timer = null; save(); }
 export function pauseLeftMs() {

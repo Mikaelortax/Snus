@@ -136,5 +136,5 @@ export function updateMini() {
   const mm = String(Math.floor(left / 60000)).padStart(2, "0"), ss = String(Math.floor(left % 60000 / 1000)).padStart(2, "0");
   el.className = "minitimer " + (t.mode === "in" ? (left ? "in" : "over") : (left ? "pause" : "free"));
   el.textContent = t.mode === "in" ? (left ? "🟠 Prilla inne · " + mm + ":" + ss + " kvar – tryck för timern" : "🔴 Dags att spotta ut! Tryck här")
-    : (left ? "🔵 Paus · " + mm + ":" + ss + " kvar" : "🟢 Pausen är slut");
+    : t.eod ? "🌙 Inga fler nikotinprillor idag – nikotinfritt går bra" : (left ? "🔵 Paus · " + mm + ":" + ss + " kvar" : "🟢 Nikotinprilla ok nu");
 }

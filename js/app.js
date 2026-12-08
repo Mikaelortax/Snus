@@ -101,7 +101,9 @@ function tick() {
   if (t && !t.fired && Date.now() >= t.end) {
     t.fired = true; save();
     playSound("done");
-    if (t.mode === "in") { vibrate([500, 200, 500, 200, 500]); notify("⏰ Spotta ut prillan", (t.min || S().inMin) + " minuter har gått. Tryck för att starta pausen.", "timer"); }
+    if (t.mode === "in" && t.capped) { vibrate([500, 200, 500, 200, 500]); notify("🌙 Spotta ut – kvällszonen börjar", "Från nu bara nikotinfritt. Tryck för att bekräfta.", "timer"); }
+    else if (t.mode === "pause" && t.eod) { /* kvällszonsnotisen skickas redan vid zonbytet */ }
+    else if (t.mode === "in") { vibrate([500, 200, 500, 200, 500]); notify("⏰ Spotta ut prillan", (t.min || S().inMin) + " minuter har gått. Tryck för att starta pausen.", "timer"); }
     else { vibrate([300, 150, 300]); notify("✅ Nikotinprilla ok nu", "Känn efter om du behöver – en nikotinfri går också bra.", "timer"); }
     if (current() === "hem" || current() === "snus") render();
   }

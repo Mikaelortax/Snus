@@ -2,7 +2,7 @@
 import { S, st, save, getDayOf, eventsOn, getEvent } from "../store.js";
 import { dk, h, hm, fmtNum, fmtDur, esc, addDk, mod, hmToMin } from "../util.js";
 import { fmtDate } from "../util.js";
-import { caffeineProducts, nicFree, pauseNow, nextPauseStep, prodRange, inStock, zoneAt, zoneRange, ZONE_META, timer, startPause, stopTimer, snusDay, dueItems, mealStopTs, coffeeStopTs, bedTs, med, snusDay as sd } from "../logic.js";
+import { pauseReachesEvening, caffeineProducts, nicFree, pauseNow, nextPauseStep, prodRange, inStock, zoneAt, zoneRange, ZONE_META, timer, startPause, stopTimer, snusDay, dueItems, mealStopTs, coffeeStopTs, bedTs, med, snusDay as sd } from "../logic.js";
 import * as A from "../actions.js";
 import { confirmBox, toast, playSound, setWakeLock, wakeLockSupported, ensureAudio } from "../ui.js";
 
@@ -18,12 +18,17 @@ export function renderSnus(root) {
   /* --- Status: när får jag ta nästa nikotinprilla? --- */
   let stTitle, stSub, stCls;
   if (z === "evening") { stTitle = "🌙 Kvällszon – bara nikotinfritt"; stSub = "Nikotin nu stör sömnen och magmunnen."; stCls = "s-eve"; }
-  else if (t && t.mode === "in" && Date.now() < t.end) { stTitle = "🟠 Nikotinprilla inne"; stSub = "Spotta ut senast " + hm(t.end) + ". Sedan " + pm + " min paus."; stCls = "s-in"; }
+  else if (t && t.mode === "in" && Date.now() < t.end) {
+    stTitle = "🟠 Nikotinprilla inne"; stCls = "s-in";
+    stSub = "Spotta ut senast " + hm(t.end) + (t.capped ? " (då börjar kvällszonen)" : "") + ". " +
+      (pauseReachesEvening(t.end) ? "Det är dagens sista nikotinprilla – sedan bara nikotinfritt." : "Sedan " + pm + " min paus.");
+  }
   else if (t && t.mode === "in") { stTitle = "🔴 Dags att spotta ut!"; stSub = "Tryck på knappen nedan när du spottat."; stCls = "s-over"; }
+  else if (t && t.mode === "pause" && t.eod) { stTitle = "🌙 Dagens sista nikotinprilla är tagen"; stSub = "Kvällszonen börjar " + S().zones.eveningStart + " – nikotinfritt går bra när du vill."; stCls = "s-eve"; }
   else if (t && t.mode === "pause" && Date.now() < t.end) { stTitle = "⏳ Nästa nikotinprilla tidigast " + hm(t.end); stSub = "Nikotinfritt går bra när du vill."; stCls = "s-pause"; }
   else { stTitle = "✅ Nikotinprilla ok nu"; stSub = "Känn efter först – kanske räcker en nikotinfri?"; stCls = "s-ok"; }
   root.append(h("div", { class: "card status " + stCls }, h("div", { class: "stt" }, stTitle), h("div", { class: "sts" }, stSub),
-    h("div", { class: "small mt" }, "Paus mellan nikotinprillor: " + pm + " min" + (step ? " · ökar till " + step.min + " min " + fmtDate(step.k) : ""))));
+    stCls === "s-eve" ? null : h("div", { class: "small mt" }, "Paus mellan nikotinprillor: " + pm + " min" + (step ? " · ökar till " + step.min + " min " + fmtDate(step.k) : ""))));
 
   /* --- Nikotinfritt – alltid ok --- */
   if (nf) root.append(h("button", { class: "nfbtn", onclick: () => A.addSnus(nf.id) },
@@ -44,7 +49,7 @@ export function renderSnus(root) {
   const tc = h("div", { class: "card timer", id: "timerCard" },
     h("div", { class: "timerstate", id: "timerState" }),
     h("div", { class: "ringwrap", html: `<svg width="200" height="200" viewBox="0 0 210 210"><circle cx="105" cy="105" r="92" fill="none" stroke="#262b35" stroke-width="14"/><circle id="ring" cx="105" cy="105" r="92" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"/></svg><div class="ringtext"><div class="t" id="timerText">--:--</div><div class="l" id="timerLabel"></div></div>` }),
-    h("button", { class: "bigbtn spit", id: "spitBtn", onclick: () => { ensureAudio(); startPause(); playSound("click"); toast("Utspottad – nästa nikotinprilla om " + pauseNow() + " min"); rerender(); } }, "Spottat ut nikotinprillan"),
+    h("button", { class: "bigbtn spit", id: "spitBtn", onclick: () => { ensureAudio(); startPause(); playSound("click"); toast(timer()?.eod ? "Utspottad – det var dagens sista nikotinprilla 🌙" : "Utspottad – nästa nikotinprilla om " + pauseNow() + " min"); rerender(); } }, "Spottat ut nikotinprillan"),
     h("div", { class: "rowbtns" },
       h("button", { id: "cancelBtn", onclick: async () => { if (await confirmBox("Avbryta timern?", "<p>Loggade prillor påverkas inte.</p>", "Ja, avbryt", "Nej", true)) { stopTimer(); rerender(); } } }, "Avbryt timer"),
       wakeLockSupported() ? h("button", { id: "wlBtn", class: S().wakeLock ? "on" : "", onclick: () => { S().wakeLock = !S().wakeLock; save(); setWakeLock(S().wakeLock && !!timer()); rerender(); } }, (S().wakeLock ? "☀️ Skärm tänd: PÅ" : "☀️ Håll skärm tänd")) : null));
@@ -146,11 +151,12 @@ export function updateTimer() {
   if (t.mode === "in") {
     spit.disabled = false;
     ring.style.stroke = left > 0 ? "var(--warn)" : "var(--danger)";
-    if (left > 0) { stEl.textContent = "🟠 Nikotinprilla inne – max " + (t.min || S().inMin) + " min"; lbl.textContent = "Spotta ut senast " + hm(t.end); spit.classList.remove("pulse"); }
-    else { stEl.textContent = "🔴 Dags att spotta ut prillan!"; lbl.textContent = (t.min || S().inMin) + " min har gått"; spit.classList.add("pulse"); }
+    if (left > 0) { stEl.textContent = "🟠 Nikotinprilla inne – max " + (t.min || S().inMin) + " min"; lbl.textContent = "Spotta ut senast " + hm(t.end) + (t.capped ? " – kvällszon" : ""); spit.classList.remove("pulse"); }
+    else { stEl.textContent = "🔴 Dags att spotta ut prillan!"; lbl.textContent = t.capped ? "Kvällszonen har börjat" : (t.min || S().inMin) + " min har gått"; spit.classList.add("pulse"); }
   } else {
     spit.disabled = true; spit.classList.remove("pulse");
-    if (left > 0) { ring.style.stroke = "var(--afternoon)"; stEl.textContent = "🔵 Paus från nikotin"; lbl.textContent = "Nästa nikotinprilla tidigast " + hm(t.end); }
+    if (t.eod) { ring.style.stroke = "var(--evening)"; stEl.textContent = "🌙 Inga fler nikotinprillor idag"; lbl.textContent = left > 0 ? "Kvällszon från " + hm(t.end) : "Kvällszon – bara nikotinfritt"; }
+    else if (left > 0) { ring.style.stroke = "var(--afternoon)"; stEl.textContent = "🔵 Paus från nikotin"; lbl.textContent = "Nästa nikotinprilla tidigast " + hm(t.end); }
     else { ring.style.stroke = "var(--ok)"; stEl.textContent = "🟢 Nikotinprilla ok nu"; lbl.textContent = "Känn efter om du verkligen behöver en"; }
   }
 }
