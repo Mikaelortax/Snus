@@ -1,0 +1,310 @@
+// Användarflöden: loggning med formulär och varningar
+import { S, st, save, addEvent, updEvent, getEvent, getDayOf, eventsOn, lastEvent } from "./store.js";
+import { dk, hm, fmtNum, esc, h, hmToMin } from "./util.js";
+import { modal, formModal, confirmBox, toast, playSound, vibrate, ensureAudio, closeModal } from "./ui.js";
+import { zoneAt, product, zoneProduct, prodRange, productAllowedNow, inStock, timer, startIn, startPause, pauseLeftMs, snusDay, med, bpLevel, mealStopTs, coffeeStopTs, sleepNightKey, sleepCalc } from "./logic.js";
+
+let rerender = () => { };
+export function setRerender(fn) { rerender = fn; }
+const done = msg => { if (msg) toast(msg); rerender(); };
+
+/* ================= SNUS ================= */
+export async function addSnus(pid) {
+  ensureAudio();
+  const p = product(pid), now = new Date(), z = zoneAt(now);
+  const w = []; let level = "warn"; const alt = [];
+  const pl = pauseLeftMs();
+  if (pl > 0 && p.mg > 0) w.push(`<p class="w">⏳ <b>Pausen pågår.</b> Det är <b>${Math.ceil(pl / 60000)} min</b> kvar (till ${hm(timer().end)}).</p>`);
+  const t = timer();
+  if (t && t.mode === "in" && t.end > Date.now() && p.mg > 0) w.push(`<p class="w">👄 Du har redan en prilla inne (sedan ${hm(t.start)}). Spotta ut den först.</p>`);
+  if (!inStock(p)) {
+    await modal("Lagret är slut", `<p>${esc(p.name)} är slut. Byt till <b>${esc(zoneProduct(z)?.name || "nästa sort")}</b>.</p>`);
+    return;
+  }
+  // Tillfälligt lager med eget tidsfönster (Knox Xtra Stark: bara 06–12)
+  if (p.until && p.mg > 0 && z !== "evening" && !productAllowedNow(p, now)) {
+    level = "danger";
+    const ap = z === "afternoon" ? zoneProduct("afternoon") : zoneProduct("morning");
+    w.push(`<p class="d">🚫 <b>${esc(p.name)} (${fmtNum(p.mg)} mg) får bara tas ${prodRange(p)}.</b> Den är stark och fuktig och rinner lätt ner mot matstrupen.<br><br>Nu gäller <b>${esc(ap ? ap.name : "en mildare sort")}${ap ? " (" + fmtNum(ap.mg) + " mg)" : ""}</b>.</p>`);
+    if (ap && ap.id !== p.id) alt.push({ text: "Ta " + ap.name + " istället", value: ap.id, cls: "b-primary" });
+  }
+  if (p.mg > 0 && z === "afternoon" && p.zone === "morning" && !p.until) {
+    const ap = zoneProduct("afternoon");
+    w.push(`<p class="w">🔵 Det är eftermiddag – nu gäller <b>${esc(ap ? ap.name : "eftermiddagssorten")}</b>, inte ${esc(p.name)}.</p>`);
+    if (ap) alt.push({ text: "Logga " + ap.name + " istället", value: ap.id, cls: "b-sec" });
+  }
+  if (p.mg > 0 && z === "evening") {
+    level = "danger";
+    const zp = zoneProduct("evening");
+    w.push(`<p class="d">🚫 <b>Kvällszon – nikotin stör nu sömnen</b> och slappnar av övre magmunnen, vilket förvärrar refluxen i natt. Ta hellre <b>${esc(zp ? zp.name : "nikotinfritt")} (0 mg)</b>.<br><br>Loggar du den här bryts kvälls-streaken.</p>`);
+    if (zp) alt.unshift({ text: "🟢 Ta " + zp.name + " (0 mg) istället", value: zp.id, cls: "b-primary" });
+  }
+  const cnt = snusDay(dk()).byP[pid] || 0;
+  if (p.max && cnt >= p.max) w.push(`<p class="w">📊 Du har redan tagit ${cnt} st ${esc(p.name)} idag – det är ditt maxmål (${p.max}).</p>`);
+
+  if (w.length) {
+    playSound(level); vibrate(level === "danger" ? [400, 100, 400, 100, 400] : [250, 100, 250]);
+    const btns = level === "danger"
+      ? [...alt, { text: "Avbryt", value: false }, { text: "Logga ändå (" + p.name + ")", value: pid, cls: "b-danger" }]
+      : [{ text: "Avbryt – jag väntar", value: false, cls: "b-primary" }, ...alt, { text: "Logga ändå (" + p.name + ")", value: pid, cls: "b-danger" }];
+    const r = await modal(level === "danger" ? "⚠️ Stopp – kvällszon" : "⚠️ Vänta lite", w.join(""), btns);
+    if (!r) return;
+    pid = r;
+  }
+  const pp = product(pid);
+  addEvent({ t: "snus", p: pid, mg: pp.mg });
+  const min = pp.inMin || S().inMin;
+  startIn(min);
+  playSound("click"); vibrate(60);
+  if (pp.stockLeft === 0) {
+    const nx = S().products.find(q => q.zone === pp.zone && !q.temp);
+    await modal("🎉 Lagret är slut!", `<p>Sista prillan ${esc(pp.name)} är tagen. Från och med nu gäller <b>${esc(nx ? nx.name : "nästa sort")}</b> på ${pp.zone === "morning" ? "förmiddagarna" : "den här tiden"}.</p>`);
+  }
+  done("+1 " + pp.name + " · timer " + min + " min startad" + (pp.stockLeft != null ? " · " + pp.stockLeft + " kvar i lagret" : ""));
+}
+
+/* ================= SUG ================= */
+export async function craving() {
+  ensureAudio();
+  const ev = addEvent({ t: "craving", ok: null });
+  const box = h("div", { class: "breath" },
+    h("div", { class: "bcircle", id: "bcircle" }),
+    h("div", { class: "btext", id: "btext" }, "Andas in…"),
+    h("div", { class: "small center", id: "bleft" }, "2:00"),
+    h("p", { class: "small center" }, "Suget brukar toppa och gå över på några minuter. Drick ett glas vatten, res dig och gå en sväng."));
+  let sec = 120, phase = 0;
+  const steps = ["Andas in… 4", "Håll… 4", "Andas ut… 6", "Vila… 2"], lens = [4, 4, 6, 2];
+  let pt = 0;
+  const iv = setInterval(() => {
+    sec--; pt++;
+    if (pt >= lens[phase]) { pt = 0; phase = (phase + 1) % 4; }
+    const c = document.getElementById("bcircle"), tx = document.getElementById("btext"), l = document.getElementById("bleft");
+    if (!c) return;
+    c.className = "bcircle p" + phase; tx.textContent = steps[phase];
+    l.textContent = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+    if (sec <= 0) { clearInterval(iv); playSound("done"); tx.textContent = "Klart! 💪"; }
+  }, 1000);
+  setTimeout(() => { const c = document.getElementById("bcircle"); if (c) c.className = "bcircle p0"; }, 50);
+  const r = await modal("🫁 Sug – andas 2 minuter", box, [
+    { text: "✅ Jag klarade mig utan prilla", value: "ok", cls: "b-primary" },
+    { text: "Jag tog en prilla ändå", value: "no", cls: "b-sec" }]);
+  clearInterval(iv);
+  updEvent(ev.id, { ok: r === "ok" ? true : r === "no" ? false : null });
+  done(r === "ok" ? "Snyggt! Suget loggat som klarat 💪" : "Suget loggat");
+}
+
+/* ================= SYMTOM ================= */
+export const SYM_KINDS = [
+  { v: "chest", l: "Bröstsmärta / halsbränna" }, { v: "swallow", l: "Smärta vid sväljning" },
+  { v: "regurg", l: "Sura uppstötningar" }, { v: "stomach", l: "Magont / illamående" },
+  { v: "cough", l: "Hosta / heshet" }, { v: "back", l: "Ryggen / bröstryggen" }, { v: "other", l: "Annat" }];
+export const symLabel = v => (SYM_KINDS.find(s => s.v === v) || { l: v }).l;
+
+export async function symptom() {
+  const v = await formModal("😣 Fick ont / symtom", [
+    { k: "kinds", label: "Vad känns?", type: "chips", multi: true, options: SYM_KINDS, value: [] },
+    { k: "sev", label: "Hur ont?", type: "scale", min: 1, max: 5, ends: ["lite", "väldigt"] },
+    { k: "ts", label: "När började det?", type: "datetime" },
+    { k: "note", label: "Anteckning", type: "text", placeholder: "t.ex. efter middag, låg ner…" },
+    { type: "info", cls: "dangerinfo", html: "Bröstsmärta med andnöd, kallsvett, illamående eller smärta som strålar ut i arm/käke → <b>ring 112</b>." }
+  ], { validate: x => !x.kinds.length ? "Välj minst ett symtom" : x.sev == null ? "Välj hur ont (1–5)" : null });
+  if (!v) return;
+  addEvent({ t: "sym", ts: v.ts, kind: v.kinds[0], kinds: v.kinds, sev: v.sev, note: v.note, end: null });
+  done("Symtom loggat – tryck \"Har släppt\" när det går över");
+}
+export function resolveSymptom(id, ts = Date.now()) {
+  updEvent(id, { end: ts });
+  if (st().followup && st().followup.symId === id) { st().followup = null; save(); }
+  const e = getEvent(id);
+  done("Loggat: släppte efter " + Math.round((ts - e.ts) / 60000) + " min");
+}
+export const openSymptoms = () => eventsOn(dk(), "sym").concat(eventsOn(dk(Date.now() - 86400000), "sym")).filter(s => !s.end && Date.now() - s.ts < 12 * 3600000);
+
+/* ================= MEDICIN ================= */
+const NSAID = /ipren|ibuprofen|treo|naproxen|pronaxen|diklofenak|voltaren|acetylsalicyl|magnecyl|bamyl|alindrin|orudis|ketoprofen/i;
+export async function logMed(id, opts = {}) {
+  const m = med(id);
+  addEvent({ t: "med", med: id, name: m ? m.name : id, dose: m?.dose || "", ts: opts.ts || Date.now() });
+  // Uppföljning: om ett symtom pågår och det är en vid behov-medicin
+  const open = openSymptoms();
+  if (m && m.kind === "prn" && open.length) {
+    st().followup = { symId: open[open.length - 1].id, due: Date.now() + 20 * 60000, med: m.name }; save();
+    done(m.name + " loggad · jag frågar om 20 min om det släppt");
+  } else done((m ? m.name : id) + " loggad ✅");
+}
+export async function medPicker() {
+  const k = dk();
+  const list = h("div", { class: "medlist" });
+  const p = new Promise(res => {
+    S().meds.filter(m => m.active).forEach(m => {
+      const taken = eventsOn(k, "med").filter(e => e.med === m.id);
+      list.append(h("button", { class: "medbtn", onclick: () => res(m.id) },
+        h("div", null, h("b", null, m.name + (m.dose ? " " + m.dose : "")), h("div", { class: "small" }, (m.kind === "prn" ? "Vid behov" : "Schemalagd " + (m.times || []).join(", ")) + (m.note ? " · " + m.note : ""))),
+        h("span", { class: "pill" + (taken.length ? " ok" : "") }, taken.length ? "✓ " + taken.map(t => hm(t.ts)).join(", ") : "Ta")));
+    });
+    list.append(h("button", { class: "medbtn", onclick: () => res("__other") }, h("b", null, "➕ Annan medicin…")));
+    modal("💊 Medicin", list, [{ text: "Stäng", value: false }]).then(v => res(v));
+  });
+  const r = await p;
+  if (!r) return;
+  if (document.getElementById("modal").classList.contains("show")) closeModal(undefined);
+  if (r === "__other") return otherMed();
+  logMed(r);
+}
+async function otherMed() {
+  const v = await formModal("💊 Annan medicin", [
+    { k: "name", label: "Namn", type: "text", placeholder: "t.ex. Alvedon 500 mg" },
+    { k: "dose", label: "Dos", type: "text", placeholder: "t.ex. 2 tabletter" },
+    { k: "ts", label: "Tid", type: "datetime" }
+  ], { validate: x => !x.name ? "Skriv namnet" : null });
+  if (!v) return;
+  if (NSAID.test(v.name)) {
+    playSound("warn");
+    const ok = await confirmBox("⚠️ NSAID-preparat", "<p class='w'>Vårdcentralen har sagt att du ska <b>undvika NSAID</b> (Ipren, Treo, Naproxen, Voltaren m.fl.) – de kan förvärra magkatarr och reflux. Paracetamol (Alvedon) är alternativet.</p>", "Logga ändå", "Avbryt", true);
+    if (!ok) return;
+  }
+  addEvent({ t: "med", med: "other", name: v.name, dose: v.dose, ts: v.ts });
+  done(v.name + " loggad");
+}
+
+/* ================= MAT & DRYCK ================= */
+export const FOOD_ITEMS = ["Kaffe", "Te", "Kolsyrat", "Alkohol", "Energidryck", "Juice/citrus", "Vatten", "Mjölk",
+  "Fet/stekt", "Stark/kryddig", "Tomat", "Choklad", "Lök/vitlök", "Mejeri", "Skaldjur/fisk", "Nötter", "Ägg", "Bär/frukt"];
+export const FOOD_CATS = [{ v: "meal", l: "Måltid" }, { v: "snack", l: "Mellanmål" }, { v: "drink", l: "Dryck" }];
+export async function food(preset = {}) {
+  const v = await formModal("🍽️ Mat & dryck", [
+    { k: "cat", label: "Typ", type: "chips", options: FOOD_CATS, value: preset.cat || "meal" },
+    { k: "what", label: "Vad?", type: "text", placeholder: "t.ex. pasta med köttfärssås", value: "" },
+    { k: "items", label: "Innehöll", type: "chips", multi: true, options: FOOD_ITEMS, value: preset.items || [] },
+    { k: "size", label: "Portion", type: "chips", options: ["Liten", "Normal", "Stor"], value: "Normal" },
+    { k: "ts", label: "Tid", type: "datetime" }
+  ]);
+  if (!v) return;
+  saveFood(v);
+}
+function saveFood(v) {
+  addEvent({ t: "food", ts: v.ts, cat: v.cat, what: v.what || "", items: v.items || [], size: v.size || null });
+  const now = new Date(v.ts), warn = [];
+  if (v.ts >= mealStopTs(now) && v.cat !== "drink") warn.push("efter matstopp");
+  if ((v.items || []).includes("Kaffe") && v.ts >= coffeeStopTs(now)) warn.push("kaffe efter kaffestopp");
+  if (v.ts >= mealStopTs(now) && (v.items || []).some(i => ["Kolsyrat", "Alkohol", "Kaffe", "Juice/citrus"].includes(i))) warn.push("refluxdryck sent");
+  if (warn.length) { playSound("warn"); vibrate([150, 80, 150]); done("Loggat – obs: " + warn.join(", ")); }
+  else done("Mat/dryck loggad");
+}
+export function quickDrink(item) {
+  saveFood({ cat: "drink", what: "", items: [item], size: "Normal", ts: Date.now() });
+}
+
+/* ================= BLODTRYCK ================= */
+export async function bp() {
+  const last = lastEvent("bp");
+  const v = await formModal("🩺 Blodtryck", [
+    { type: "info", html: "Sitt still 5 min, fötterna i golvet, armen i hjärthöjd. Mät gärna 2 gånger med 1 min mellanrum och logga båda." },
+    { k: "sys", label: "Övre (systoliskt)", type: "number", unit: "mmHg", placeholder: last ? String(last.sys) : "120" },
+    { k: "dia", label: "Nedre (diastoliskt)", type: "number", unit: "mmHg", placeholder: last ? String(last.dia) : "80" },
+    { k: "pulse", label: "Puls", type: "number", unit: "slag/min", placeholder: "70" },
+    { k: "arm", label: "Arm", type: "chips", options: ["Vänster", "Höger"], value: last?.arm || "Vänster" },
+    { k: "ts", label: "Tid", type: "datetime" },
+    { k: "note", label: "Anteckning", type: "text", placeholder: "t.ex. stressad, efter kaffe, efter prilla" }
+  ], { validate: x => !x.sys || !x.dia ? "Fyll i övre och nedre värdet" : x.sys < 50 || x.sys > 260 || x.dia < 30 || x.dia > 160 ? "Kontrollera värdena" : null });
+  if (!v) return;
+  addEvent({ t: "bp", ts: v.ts, sys: v.sys, dia: v.dia, pulse: v.pulse, arm: v.arm, note: v.note });
+  const lv = bpLevel(v.sys, v.dia);
+  if (lv === "danger") {
+    playSound("danger");
+    await modal("⚠️ Mycket högt värde", `<p class="d"><b>${v.sys}/${v.dia}</b> är mycket högt. Vila 5 minuter och mät igen.<br><br>Om det fortfarande är så högt: <b>ring 1177</b> för råd idag. Har du bröstsmärta, andnöd, svår huvudvärk, synpåverkan, svaghet eller talsvårigheter: <b>ring 112</b>.</p>`);
+    done();
+  } else if (lv === "high") done(`Loggat ${v.sys}/${v.dia} – över hemmagränsen 135/85`);
+  else done(`Blodtryck ${v.sys}/${v.dia} loggat ✅`);
+}
+
+/* ================= UTSLAG (urtikaria) ================= */
+export const HIVE_AREAS = ["Ansikte", "Hals", "Armar", "Händer", "Bröst/mage", "Rygg", "Ben", "Fötter", "Hela kroppen"];
+export async function hives() {
+  const v = await formModal("🔴 Utslag / nässelutslag", [
+    { k: "ts", label: "När kom de?", type: "datetime" },
+    { k: "sev", label: "Hur mycket utslag?", type: "scale", min: 1, max: 5, ends: ["några få", "väldigt mycket"] },
+    { k: "itch", label: "Klåda", type: "scale", min: 0, max: 5, ends: ["ingen", "outhärdlig"] },
+    { k: "areas", label: "Var?", type: "chips", multi: true, options: HIVE_AREAS, value: [] },
+    { k: "swell", label: "Svullnad?", type: "chips", multi: true, options: ["Läppar", "Ögonlock", "Händer/fötter", "Tunga/svalg", "Andningsbesvär"], value: [] },
+    { k: "trigger", label: "Möjlig utlösare", type: "chips", multi: true, options: ["Mat", "Värme/dusch", "Kyla", "Tryck/kläder", "Stress", "Träning", "Medicin", "Infektion", "Vet ej"], value: [] },
+    { k: "note", label: "Anteckning", type: "text", placeholder: "t.ex. åt räkor, ny tvål… (ta gärna en bild med kameran)" }
+  ], { validate: x => x.sev == null ? "Välj hur mycket utslag (1–5)" : null });
+  if (!v) return;
+  addEvent({ t: "hives", ts: v.ts, sev: v.sev, itch: v.itch, areas: v.areas, swell: v.swell, trigger: v.trigger, note: v.note, end: null });
+  if (v.swell.includes("Tunga/svalg") || v.swell.includes("Andningsbesvär")) {
+    playSound("danger"); vibrate([500, 100, 500]);
+    await modal("🚨 Ring 112", `<p class="d"><b>Svullnad i tunga/svalg eller andningsbesvär kan vara en allvarlig allergisk reaktion.</b><br><br>Ring 112 direkt.</p>`, [{ text: "Ring 112", value: true, cls: "b-danger" }, { text: "Stäng", value: false }]).then(c => { if (c) location.href = "tel:112"; });
+  }
+  done("Utslag loggade – tryck \"Borta\" när de försvunnit");
+}
+export function endHives(id) {
+  updEvent(id, { end: Date.now() });
+  const e = getEvent(id);
+  done("Utslagen varade " + Math.round((e.end - e.ts) / 60000) + " min");
+}
+export const openHives = () => eventsOn(dk(), "hives").concat(eventsOn(dk(Date.now() - 86400000), "hives")).filter(s => !s.end && Date.now() - s.ts < 36 * 3600000);
+
+/* ================= SÖMNDAGBOK ================= */
+export async function sleepDiary(nightK) {
+  nightK = nightK || sleepNightKey();
+  const day = getDayOf(nightK), s = day.sleep || {};
+  const v = await formModal("😴 Sömndagbok – natten " + nightK.slice(5).replace("-", "/"), [
+    { k: "bed", label: "Gick till sängs", type: "time", value: s.bed || S().bedTime },
+    { k: "lightsOut", label: "Släckte / försökte sova", type: "time", value: s.lightsOut || s.bed || S().bedTime },
+    { k: "latency", label: "Tid att somna", type: "number", unit: "min", value: s.latency ?? "", presets: [10, 20, 30, 60, 90, 120, 150, 180] },
+    { k: "wakings", label: "Antal uppvaknanden", type: "number", value: s.wakings ?? "", presets: [0, 1, 2, 3, 4, 5] },
+    { k: "waso", label: "Vaken totalt under natten", type: "number", unit: "min", value: s.waso ?? "", presets: [0, 10, 20, 30, 60, 90] },
+    { k: "finalWake", label: "Vaknade slutligen", type: "time", value: s.finalWake || S().wakeTime },
+    { k: "outOfBed", label: "Steg upp", type: "time", value: s.outOfBed || s.finalWake || S().wakeTime },
+    { k: "quality", label: "Sömnkvalitet", type: "scale", min: 1, max: 5, value: s.quality, ends: ["mycket dålig", "mycket bra"] },
+    { k: "rested", label: "Utvilad?", type: "scale", min: 1, max: 5, value: s.rested, ends: ["inte alls", "helt"] },
+    { k: "nightReflux", label: "Reflux / sväljsmärta i natt", type: "scale", min: 0, max: 5, value: s.nightReflux, ends: ["inget", "svårt"] },
+    { k: "wokeBy", label: "Väcktes av", type: "chips", multi: true, options: ["Reflux/sura uppstötningar", "Bröstsmärta", "Klåda/utslag", "Ryggont", "Toalett", "Oro/tankar", "Ljud", "Vet ej"], value: s.wokeBy || [] },
+    { k: "side", label: "Sov på vänster sida?", type: "chips", options: ["Ja", "Delvis", "Nej", "Vet ej"], value: s.side || null },
+    { k: "head", label: "Höjd huvudända", type: "toggle", value: s.head ?? true },
+    { k: "screen", label: "Mobil/skärm sista timmen", type: "toggle", value: s.screen ?? false },
+    { k: "nap", label: "Tupplur igår", type: "number", unit: "min", value: s.nap ?? "", presets: [0, 15, 30, 60] },
+    { k: "note", label: "Anteckning", type: "textarea", value: s.note || "", placeholder: "Drömmar, tankar, vad som störde…" }
+  ]);
+  if (!v) return;
+  day.sleep = v; save();
+  const c = sleepCalc(v);
+  done(c ? "Sömn sparad · " + Math.floor(c.tst / 60) + " h " + (c.tst % 60) + " min sömn" : "Sömn sparad");
+}
+
+/* ================= KVÄLLSAVSTÄMNING ================= */
+export async function evening(k) {
+  k = k || (new Date().getHours() < 12 ? dk(Date.now() - 86400000) : dk());
+  const day = getDayOf(k), e = day.eve || {};
+  const fields = [
+    { k: "reflux", label: "Reflux / halsbränna ikväll", type: "scale", min: 0, max: 5, value: e.reflux, ends: ["inget", "svårt"] },
+    { k: "swallow", label: "Ont att svälja saliv ikväll?", type: "chips", options: ["Nej", "Lite", "Ja"], value: e.swallow || null },
+    { k: "itch", label: "Klåda / utslag idag", type: "scale", min: 0, max: 5, value: e.itch, ends: ["inget", "mycket"] },
+    { k: "back", label: "Ryggvärk idag", type: "scale", min: 0, max: 5, value: e.back, ends: ["ingen", "svår"] },
+    { k: "stress", label: "Stress idag", type: "scale", min: 0, max: 5, value: e.stress, ends: ["lugn", "mycket"] },
+    { k: "mood", label: "Dagsform", type: "scale", min: 1, max: 5, value: e.mood, ends: ["dålig", "bra"] },
+    { k: "exercise", label: "Rörelse/träning idag", type: "chips", options: ["Ingen", "Promenad", "Träning"], value: e.exercise || null },
+    ...S().checks.map(c => ({ k: "c_" + c.id, label: c.text, type: "toggle", value: !!day.checks[c.id] })),
+    { k: "note", label: "Anteckning", type: "textarea", value: e.note || "" }
+  ];
+  const v = await formModal("🌙 Kvällsavstämning", fields);
+  if (!v) return;
+  const eve = {};
+  for (const [kk, val] of Object.entries(v)) {
+    if (kk.startsWith("c_")) day.checks[kk.slice(2)] = val; else eve[kk] = val;
+  }
+  day.eve = eve; save();
+  done("Kvällsavstämning sparad – sov gott 🌙");
+}
+
+/* ================= ANTECKNING ================= */
+export async function note() {
+  const v = await formModal("📝 Anteckning", [
+    { k: "text", label: "Vad vill du notera?", type: "textarea", rows: 4, placeholder: "t.ex. pratade med VC, ny medicin, dålig dag…" },
+    { k: "ts", label: "Tid", type: "datetime" }
+  ], { validate: x => !x.text ? "Skriv något" : null });
+  if (!v) return;
+  addEvent({ t: "note", ts: v.ts, text: v.text });
+  done("Anteckning sparad");
+}

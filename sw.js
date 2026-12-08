@@ -2,8 +2,10 @@
    - Gör att notiser kan visas (krävs på Android Chrome och iPhone)
    - Tryck på en notis öppnar/fokuserar appen
    - Sparar appen för offline-användning (nätverk först, cache som reserv) */
-const CACHE = "snuskoll-v2";
-const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
+const CACHE = "snuskoll-v3";
+const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-180.png",
+  "./css/app.css", "./js/app.js", "./js/util.js", "./js/store.js", "./js/ui.js", "./js/logic.js", "./js/actions.js",
+  "./js/views/today.js", "./js/views/diary.js", "./js/views/stats.js", "./js/views/report.js", "./js/views/settings.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).catch(() => {}));
