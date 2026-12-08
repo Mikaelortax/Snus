@@ -86,7 +86,7 @@ function renderBanner() {
   $("#zoneName").textContent = meta.name + " · " + zoneRange(z);
   const tmp = S().products.find(q => q.temp && q.zone === z && q.stockLeft > 0 && (!q.until || now.getHours() * 60 + now.getMinutes() < +q.until.slice(0, 2) * 60 + +q.until.slice(3)));
   if (tmp) $("#zoneSub").textContent = tmp.name + " (lager, till " + tmp.until + ") · max " + tmp.max + " st · sedan " + (p ? p.name : "");
-  else $("#zoneSub").textContent = z === "evening" ? "Grönt läge · endast " + (p ? p.name : "nikotinfritt") + " (0 mg)" : (p ? p.name + (p.max ? " · max " + p.max + " st" : "") : "");
+  else $("#zoneSub").textContent = z === "evening" ? "Grönt läge · bara nikotinfritt till " + S().zones.morningStart : (p ? p.name + (p.max ? " · max " + p.max + " st" : "") : "");
   $("#clock").textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
   const s = streak();
   $("#streakNum").textContent = s.n + " " + (s.n === 1 ? "dag" : "dagar") + (s.current === true ? " · ikväll ✅" : s.current === false ? " · ikväll ❌" : "");
@@ -107,6 +107,8 @@ function tick() {
     else { vibrate([300, 150, 300]); notify("✅ Nikotinprilla ok nu", "Känn efter om du behöver – en nikotinfri går också bra.", "timer"); }
     if (current() === "hem" || current() === "snus") render();
   }
+  // I kvällszonen finns ingen paus – nikotinfritt gäller till morgonen
+  if (t && t.mode === "pause" && zoneAt(new Date()) === "evening") { st().timer = null; save(); if (current() === "snus" || current() === "hem") render(); }
   // Glömde trycka "spottat ut" → pausen räknas från när prillan skulle ut (efter 10 min marginal)
   if (t && t.mode === "in" && Date.now() > t.end + 10 * 60000) { startPause(t.end); if (current() === "snus" || current() === "hem") render(); }
   setWakeLock(S().wakeLock && !!t && Date.now() < t.end + 5 * 60000);

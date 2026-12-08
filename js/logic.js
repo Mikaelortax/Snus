@@ -46,6 +46,11 @@ export function productAllowedNow(p, d = new Date()) {
 
 /* ---------- Timer ---------- */
 export function timer() { return st().timer; }
+/** Nästa morgonstart (slut på kvällszonen) */
+export function nextMorningTs(now = new Date()) {
+  const m = S().zones.morningStart;
+  return mod(now) < hmToMin(m) ? tsAt(dk(now), m) : tsAt(addDk(dk(now), 1), m);
+}
 /** När kvällszonen börjar idag – null om vi redan är i kvällszonen */
 export function eveningStartTs(now = new Date()) {
   if (zoneAt(now) === "evening") return null;

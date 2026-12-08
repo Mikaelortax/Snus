@@ -2,7 +2,7 @@
 import { S, st, save, getDayOf, eventsOn, getEvent } from "../store.js";
 import { dk, h, hm, fmtNum, fmtDur, esc, addDk, mod, hmToMin } from "../util.js";
 import { fmtDate } from "../util.js";
-import { pauseReachesEvening, caffeineProducts, nicFree, pauseNow, nextPauseStep, prodRange, inStock, zoneAt, zoneRange, ZONE_META, timer, startPause, stopTimer, snusDay, dueItems, mealStopTs, coffeeStopTs, bedTs, med, snusDay as sd } from "../logic.js";
+import { nextMorningTs, pauseReachesEvening, caffeineProducts, nicFree, pauseNow, nextPauseStep, prodRange, inStock, zoneAt, zoneRange, ZONE_META, timer, startPause, stopTimer, snusDay, dueItems, mealStopTs, coffeeStopTs, bedTs, med, snusDay as sd } from "../logic.js";
 import * as A from "../actions.js";
 import { confirmBox, toast, playSound, setWakeLock, wakeLockSupported, ensureAudio } from "../ui.js";
 
@@ -17,7 +17,7 @@ export function renderSnus(root) {
 
   /* --- Status: när får jag ta nästa nikotinprilla? --- */
   let stTitle, stSub, stCls;
-  if (z === "evening") { stTitle = "🌙 Kvällszon – bara nikotinfritt"; stSub = "Nikotin nu stör sömnen och magmunnen."; stCls = "s-eve"; }
+  if (z === "evening" && !(t && t.mode === "in" && Date.now() < t.end)) { stTitle = "🌙 Nikotinpaus till " + S().zones.morningStart; stSub = "Kvällszon – nikotinfritt går bra när du vill. Nikotin nu stör sömnen och magmunnen."; stCls = "s-eve"; }
   else if (t && t.mode === "in" && Date.now() < t.end) {
     stTitle = "🟠 Nikotinprilla inne"; stCls = "s-in";
     stSub = "Spotta ut senast " + hm(t.end) + (t.capped ? " (då börjar kvällszonen)" : "") + ". " +
@@ -139,10 +139,22 @@ export function updateTimer() {
   const t = timer(), now = Date.now();
   const txt = document.getElementById("timerText"), lbl = document.getElementById("timerLabel"), stEl = document.getElementById("timerState");
   const spit = document.getElementById("spitBtn"), cancel = document.getElementById("cancelBtn");
-  if (!t) {
+  if (!t || (t.mode === "pause" && zoneAt(new Date()) === "evening")) {
+    spit.disabled = true; spit.classList.remove("pulse"); cancel.disabled = true;
+    if (zoneAt(new Date()) === "evening") {
+      // Nattpaus: nedräkning till morgonen
+      const end = nextMorningTs();
+      const evS = end - ((hmToMin(S().zones.morningStart) - hmToMin(S().zones.eveningStart) + 1440) % 1440) * 60000;
+      const left = Math.max(0, end - Date.now()), total = end - evS;
+      ring.style.stroke = "var(--evening)"; ring.style.strokeDashoffset = RING * (1 - left / total);
+      stEl.textContent = "🌙 Nikotinpaus till " + S().zones.morningStart;
+      txt.textContent = Math.floor(left / 3600000) + ":" + String(Math.floor(left % 3600000 / 60000)).padStart(2, "0");
+      lbl.textContent = "tim kvar · nikotinfritt går bra";
+      return;
+    }
     stEl.textContent = "Ingen timer igång"; txt.textContent = "--:--"; lbl.textContent = "Tryck + när du tar en prilla";
     ring.style.strokeDashoffset = RING; ring.style.stroke = "var(--accent)";
-    spit.disabled = true; spit.classList.remove("pulse"); cancel.disabled = true; return;
+    return;
   }
   cancel.disabled = false;
   const total = t.end - t.start, left = Math.max(0, t.end - now);
