@@ -80,6 +80,25 @@ export function buildForm(fields) {
       const inp = h("input", { type: "checkbox", class: "tgl" }); inp.checked = !!f.value;
       row.classList.add("frow-inline"); row.append(inp);
       get = () => inp.checked;
+    } else if (f.type === "duration") {
+      // Timmar + minuter, sparas som minuter
+      const v0 = f.value === "" || f.value == null ? null : Number(f.value);
+      const hi = h("input", { type: "number", inputmode: "numeric", min: 0, max: 24, placeholder: "0" });
+      const mi = h("input", { type: "number", inputmode: "numeric", min: 0, max: 59, step: 5, placeholder: "0" });
+      if (v0 != null) { hi.value = Math.floor(v0 / 60); mi.value = v0 % 60; }
+      row.append(h("div", { class: "durrow" }, hi, h("span", { class: "unit" }, "tim"), mi, h("span", { class: "unit" }, "min")));
+      if (f.presets) {
+        const pr = h("div", { class: "chips small" });
+        f.presets.forEach(p => {
+          const lbl = p < 60 ? p + " min" : Math.floor(p / 60) + " h" + (p % 60 ? " " + p % 60 : "");
+          pr.append(h("button", { type: "button", class: "chip", onclick: () => { hi.value = Math.floor(p / 60); mi.value = p % 60; } }, lbl));
+        });
+        row.append(pr);
+      }
+      get = () => {
+        if (hi.value === "" && mi.value === "") return null;
+        return (Number(hi.value) || 0) * 60 + (Number(mi.value) || 0);
+      };
     } else if (f.type === "textarea") {
       const inp = h("textarea", { rows: f.rows || 3, placeholder: f.placeholder || "" }); inp.value = f.value || "";
       row.append(inp); get = () => inp.value.trim();

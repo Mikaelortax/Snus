@@ -279,3 +279,7 @@ nav.tabs{align-items:flex-end}
 .report .up{color:#18794e;font-weight:600}
 .report .down{color:#c62828;font-weight:600}
 @media print{.ptitle,.lead{display:none}.pagebreak{page-break-before:always}}
+
+.durrow{display:flex;gap:6px;align-items:center}
+.durrow input{width:70px;text-align:center;font-size:1.1rem;font-weight:700}
+.durrow .unit{color:var(--muted);font-size:.85rem;margin-right:8px}

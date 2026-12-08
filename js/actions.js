@@ -268,9 +268,9 @@ export async function sleepDiary(nightK) {
   const v = await formModal("😴 Sömndagbok – natten " + nightK.slice(5).replace("-", "/"), [
     { k: "bed", label: "Gick till sängs", type: "time", value: s.bed || S().bedTime },
     { k: "lightsOut", label: "Släckte / försökte sova", type: "time", value: s.lightsOut || s.bed || S().bedTime },
-    { k: "latency", label: "Tid att somna", type: "number", unit: "min", value: s.latency ?? "", presets: [10, 20, 30, 60, 90, 120, 150, 180] },
+    { k: "latency", label: "Tid att somna", type: "duration", value: s.latency ?? "", presets: [15, 30, 60, 90, 120, 150, 180, 240] },
     { k: "wakings", label: "Antal uppvaknanden", type: "number", value: s.wakings ?? "", presets: [0, 1, 2, 3, 4, 5] },
-    { k: "waso", label: "Vaken totalt under natten", type: "number", unit: "min", value: s.waso ?? "", presets: [0, 10, 20, 30, 60, 90] },
+    { k: "waso", label: "Vaken totalt under natten", type: "duration", value: s.waso ?? "", presets: [0, 15, 30, 60, 90, 120] },
     { k: "finalWake", label: "Vaknade slutligen", type: "time", value: s.finalWake || S().wakeTime },
     { k: "outOfBed", label: "Steg upp", type: "time", value: s.outOfBed || s.finalWake || S().wakeTime },
     { k: "quality", label: "Sömnkvalitet", type: "scale", min: 1, max: 5, value: s.quality, ends: ["mycket dålig", "mycket bra"] },
@@ -280,7 +280,7 @@ export async function sleepDiary(nightK) {
     { k: "side", label: "Sov på vänster sida?", type: "chips", options: ["Ja", "Delvis", "Nej", "Vet ej"], value: s.side || null },
     { k: "head", label: "Höjd huvudända", type: "toggle", value: s.head ?? true },
     { k: "screen", label: "Mobil/skärm sista timmen", type: "toggle", value: s.screen ?? false },
-    { k: "nap", label: "Tupplur igår", type: "number", unit: "min", value: s.nap ?? "", presets: [0, 15, 30, 60] },
+    { k: "nap", label: "Tupplur igår", type: "duration", value: s.nap ?? "", presets: [0, 15, 30, 60, 90] },
     { k: "note", label: "Anteckning", type: "textarea", value: s.note || "", placeholder: "Drömmar, tankar, vad som störde…" }
   ]);
   if (!v) return;
