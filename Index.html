@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>SnusKoll</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; gap: 14px; max-width: 480px; margin-inline: auto;
+    }
+    .card {
+      background: var(--card); border-radius: 16px; padding: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+    h1 { font-size: 1.3rem; margin: 0 0 4px 0; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin: 0; }
+    .banner {
+      padding: 12px; border-radius: 12px; font-weight: 600; font-size: 0.9rem;
+      text-align: center;
+    }
+    .banner.day { background: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3); }
+    .banner.evening { background: rgba(34, 197, 94, 0.18); color: var(--ok); border: 1px solid rgba(34, 197, 94, 0.4); }
+    .timer-box { text-align: center; }
+    .timer-val { font-size: 2.6rem; font-weight: 800; letter-spacing: 1px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+    .timer-status { font-size: 0.9rem; font-weight: 600; margin-bottom: 12px; }
+    .btn {
+      width: 100%; padding: 14px; border: none; border-radius: 12px;
+      font-size: 1rem; font-weight: 700; cursor: pointer; transition: transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-stop { background: var(--warn); color: #0f172a; margin-top: 8px; }
+    .snus-grid { display: flex; flex-direction: column; gap: 10px; }
+    .snus-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(255,255,255,0.04); padding: 12px; border-radius: 12px;
+    }
+    .snus-info strong { display: block; font-size: 0.98rem; }
+    .snus-info span { font-size: 0.8rem; color: var(--muted); }
+    .snus-actions { display: flex; align-items: center; gap: 10px; }
+    .count { font-size: 1.3rem; font-weight: 800; min-width: 24px; text-align: center; }
+    .add-btn {
+      background: var(--accent); color: #0f172a; border: none; border-radius: 10px;
+      width: 42px; height: 42px; font-size: 1.4rem; font-weight: 800; cursor: pointer;
+    }
+    .add-btn.zero { background: var(--ok); }
+    .stats { display: flex; justify-content: space-between; text-align: center; }
+    .stat-item div:first-child { font-size: 1.4rem; font-weight: 800; }
+    .stat-item div:last-child { font-size: 0.78rem; color: var(--muted); }
+    .reset-link {
+      background: none; border: none; color: var(--muted); text-decoration: underline;
+      font-size: 0.8rem; cursor: pointer; margin-top: 8px; width: 100%;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>SnusKoll & Reflux-schema</h1>
+    <p class="sub" id="dateLabel"></p>
+    <div id="phaseBanner" class="banner day" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card timer-box">
+    <div class="sub">Paus sedan senaste prillan (Mål: 30 min)</div>
+    <div class="timer-val" id="timerDisplay">Redo!</div>
+    <div class="timer-status" id="timerStatus" style="color: var(--ok);">Du kan ta en prilla när du behöver</div>
+    <button class="btn btn-primary" onclick="startPause()">Spottat ut prilla – Starta 30 min paus</button>
+    <button class="btn btn-stop" id="clearTimerBtn" onclick="clearPause()" style="display:none;">Nollställ timer</button>
+  </div>
+
+  <div class="card">
+    <div class="sub" style="margin-bottom:10px;">Logga tagen prilla (+1)</div>
+    <div class="snus-grid">
+      <div class="snus-row">
+        <div class="snus-info">
+          <strong>Knox White (11 mg)</strong>
+          <span>06–13 • Mål: max 5–6 st</span>
+        </div>
+        <div class="snus-actions">
+          <span class="count" id="c_knox">0</span>
+          <button class="add-btn" onclick="addSnus('knox')">+</button>
+        </div>
+      </div>
+
+      <div class="snus-row">
+        <div class="snus-info">
+          <strong>LD Signum White (7,2 mg)</strong>
+          <span>13–20:30 • Mål: max 3–4 st</span>
+        </div>
+        <div class="snus-actions">
+          <span class="count" id="c_ld">0</span>
+          <button class="add-btn" onclick="addSnus('ld')">+</button>
+        </div>
+      </div>
+
+      <div class="snus-row">
+        <div class="snus-info">
+          <strong>Onico / Qvitt (0 mg)</strong>
+          <span>Efter 20:30 • Fri kvällssnus</span>
+        </div>
+        <div class="snus-actions">
+          <span class="count" id="c_zero">0</span>
+          <button class="add-btn zero" onclick="addSnus('zero')">+</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <div class="stat-item">
+        <div id="totalCount">0</div>
+        <div>Prillor idag</div>
+      </div>
+      <div class="stat-item">
+        <div id="totalMg">0 mg</div>
+        <div>Nikotin idag</div>
+      </div>
+      <div class="stat-item">
+        <div id="savedMg" style="color: var(--ok);">222 mg</div>
+        <div>Sparat vs Xtra Stark</div>
+      </div>
+    </div>
+    <button class="reset-link" onclick="resetToday()">Nollställ dagens räkning</button>
+  </div>
+
+  <script>
+    const PAUSE_MINUTES = 30;
+    const BASELINE_MG = 222; // ~13 st Knox Xtra Stark (17.1 mg)
+
+    function todayKey() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function loadData() {
+      const saved = JSON.parse(localStorage.getItem('snusData') || '{}');
+      if (saved.date !== todayKey()) {
+        return { date: todayKey(), knox: 0, ld: 0, zero: 0, pauseEnd: saved.pauseEnd || null };
+      }
+      return saved;
+    }
+
+    function saveData(data) {
+      localStorage.setItem('snusData', JSON.stringify(data));
+    }
+
+    let state = loadData();
+
+    function addSnus(type) {
+      state = loadData();
+      state[type] = (state[type] || 0) + 1;
+      saveData(state);
+      render();
+    }
+
+    function startPause() {
+      state = loadData();
+      state.pauseEnd = Date.now() + PAUSE_MINUTES * 60 * 1000;
+      saveData(state);
+      render();
+    }
+
+    function clearPause() {
+      state = loadData();
+      state.pauseEnd = null;
+      saveData(state);
+      render();
+    }
+
+    function resetToday() {
+      if (confirm('Vill du nollställa dagens prillor?')) {
+        state = { date: todayKey(), knox: 0, ld: 0, zero: 0, pauseEnd: state.pauseEnd };
+        saveData(state);
+        render();
+      }
+    }
+
+    function updatePhase() {
+      const now = new Date();
+      const mins = now.getHours() * 60 + now.getMinutes();
+      const banner = document.getElementById('phaseBanner');
+      if (mins >= 20 * 60 + 30 || mins < 5 * 60 + 30) {
+        banner.className = 'banner evening';
+        banner.textContent = 'KVÄLLSZON (efter 20:30): Endast nikotinfritt nu – bra för matstrupe & sömn!';
+      } else if (mins < 13 * 60) {
+        banner.className = 'banner day';
+        banner.textContent = 'FÖRMIDDAG (06–13): Knox White (11 mg) gäller';
+      } else {
+        banner.className = 'banner day';
+        banner.textContent = 'EFTERMIDDAG (13–20:30): Dags att växla ner till LD White (7,2 mg)';
+      }
+    }
+
+    function render() {
+      state = loadData();
+      document.getElementById('dateLabel').textContent = 'Idag: ' + state.date;
+      document.getElementById('c_knox').textContent = state.knox;
+      document.getElementById('c_ld').textContent = state.ld;
+      document.getElementById('c_zero').textContent = state.zero;
+
+      const total = state.knox + state.ld + state.zero;
+      const mg = Math.round(state.knox * 11 + state.ld * 7.2);
+      const saved = Math.max(0, BASELINE_MG - mg);
+
+      document.getElementById('totalCount').textContent = total;
+      document.getElementById('totalMg').textContent = mg + ' mg';
+      document.getElementById('savedMg').textContent = saved + ' mg';
+
+      const display = document.getElementById('timerDisplay');
+      const status = document.getElementById('timerStatus');
+      const clearBtn = document.getElementById('clearTimerBtn');
+
+      if (state.pauseEnd && state.pauseEnd > Date.now()) {
+        const diff = Math.ceil((state.pauseEnd - Date.now()) / 1000);
+        const m = String(Math.floor(diff / 60)).padStart(2, '0');
+        const s = String(diff % 60).padStart(2, '0');
+        display.textContent = `${m}:${s}`;
+        display.style.color = 'var(--warn)';
+        status.textContent = 'Håll ut! Låt matstrupen och nikotinreceptorerna vila';
+        status.style.color = 'var(--warn)';
+        clearBtn.style.display = 'block';
+      } else {
+        display.textContent = 'Redo!';
+        display.style.color = 'var(--ok)';
+        status.textContent = 'Pausen är klar – ta en prilla om du behöver';
+        status.style.color = 'var(--ok)';
+        clearBtn.style.display = 'none';
+      }
+      updatePhase();
+    }
+
+    setInterval(render, 1000);
+    render();
+  </script>
+</body>
+</html>
