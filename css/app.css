@@ -313,3 +313,6 @@ b.bad{color:var(--danger)} b.good{color:var(--ok)}
 .nfbtn.caf .nfp{background:#d97706}
 .nfbtn.late{opacity:.55}
 .nfbtn:active{transform:scale(.98)}
+
+button.logrow{width:100%;text-align:left;align-items:center}
+button.logrow .tltext{flex:1}

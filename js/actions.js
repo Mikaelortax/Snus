@@ -137,7 +137,21 @@ export async function symptom() {
   addEvent({ t: "sym", ts: v.ts, kind: v.kinds[0], kinds: v.kinds, sev: v.sev, note: v.note, end: null });
   done("Symtom loggat – tryck \"Har släppt\" när det går över");
 }
-export function resolveSymptom(id, ts = Date.now()) {
+/** Frågar när besväret släppte: nu, för X min sedan eller valfri tid */
+async function askWhen(title, startTs) {
+  const ago = m => Date.now() - m * 60000;
+  const opts = [0, 15, 30, 60].filter(m => ago(m) > startTs);
+  const r = await modal(title, "<p>Välj när det släppte. Har du redan ändrat dig kan du välja tid själv.</p>",
+    [...opts.map(m => ({ text: m ? "För " + m + " min sedan (" + hm(ago(m)) + ")" : "Nu (" + hm(Date.now()) + ")", value: ago(m), cls: m ? "b-sec" : "b-primary" })),
+    { text: "🕑 Välj tid…", value: "pick", cls: "b-sec" }, { text: "Avbryt", value: false }]);
+  if (r !== "pick") return r || null;
+  const v = await formModal(title, [{ k: "end", label: "Släppte", type: "datetime", value: Date.now() }],
+    { validate: x => x.end <= startTs ? "Måste vara efter att det började (" + hm(startTs) + ")" : x.end > Date.now() + 60000 ? "Kan inte vara i framtiden" : null });
+  return v ? v.end : null;
+}
+export async function resolveSymptom(id, ts) {
+  const e0 = getEvent(id); if (!e0) return;
+  if (ts == null) { ts = await askWhen("😌 När släppte smärtan?", e0.ts); if (!ts) return; }
   updEvent(id, { end: ts });
   if (st().followup && st().followup.symId === id) { st().followup = null; save(); }
   const e = getEvent(id);
@@ -279,8 +293,10 @@ export async function hives() {
   }
   done("Utslag loggade – tryck \"Borta\" när de försvunnit");
 }
-export function endHives(id) {
-  updEvent(id, { end: Date.now() });
+export async function endHives(id) {
+  const e0 = getEvent(id); if (!e0) return;
+  const ts = await askWhen("✅ När försvann utslagen?", e0.ts); if (!ts) return;
+  updEvent(id, { end: ts });
   const e = getEvent(id);
   done("Utslagen varade " + Math.round((e.end - e.ts) / 60000) + " min");
 }
@@ -372,4 +388,61 @@ export async function note() {
   if (!v) return;
   addEvent({ t: "note", ts: v.ts, text: v.text });
   done("Anteckning sparad");
+}
+
+
+/* ================= ÄNDRA EN LOGGNING ================= */
+export async function editEvent(e) {
+  const endFields = () => [
+    { k: "ended", label: e.t === "hives" ? "Utslagen har försvunnit" : "Det har släppt", type: "toggle", value: !!e.end },
+    { k: "end", label: e.t === "hives" ? "Försvann" : "Släppte", hint: "(gäller om reglaget ovan är på)", type: "datetime", value: e.end || Date.now() }];
+  let fields, title = "✏️ Ändra";
+  switch (e.t) {
+    case "sym": title += " symtom"; fields = [
+      { k: "kinds", label: "Vad kändes?", type: "chips", multi: true, options: SYM_KINDS, value: e.kinds || [e.kind] },
+      { k: "sev", label: "Hur ont?", type: "scale", min: 1, max: 5, value: e.sev, ends: ["lite", "väldigt"] },
+      { k: "ts", label: "Började", type: "datetime", value: e.ts }, ...endFields(),
+      { k: "note", label: "Anteckning", type: "text", value: e.note || "" }]; break;
+    case "hives": title += " utslag"; fields = [
+      { k: "ts", label: "Kom", type: "datetime", value: e.ts }, ...endFields(),
+      { k: "sev", label: "Hur mycket utslag?", type: "scale", min: 1, max: 5, value: e.sev },
+      { k: "itch", label: "Klåda", type: "scale", min: 0, max: 5, value: e.itch },
+      { k: "areas", label: "Var?", type: "chips", multi: true, options: HIVE_AREAS, value: e.areas || [] },
+      { k: "swell", label: "Svullnad?", type: "chips", multi: true, options: ["Läppar", "Ögonlock", "Händer/fötter", "Tunga/svalg", "Andningsbesvär"], value: e.swell || [] },
+      { k: "trigger", label: "Möjlig utlösare", type: "chips", multi: true, options: ["Mat", "Citronsyra?", "Medicin/ASA?", "Värme/dusch", "Kyla", "Tryck/kläder", "Stress", "Träning", "Infektion", "Vet ej"], value: e.trigger || [] },
+      { k: "note", label: "Anteckning", type: "text", value: e.note || "" }]; break;
+    case "bp": title += " blodtryck"; fields = [
+      { k: "sys", label: "Övre", type: "number", unit: "mmHg", value: e.sys }, { k: "dia", label: "Nedre", type: "number", unit: "mmHg", value: e.dia },
+      { k: "pulse", label: "Puls", type: "number", unit: "slag/min", value: e.pulse }, { k: "arm", label: "Arm", type: "chips", options: ["Vänster", "Höger"], value: e.arm },
+      { k: "ts", label: "Tid", type: "datetime", value: e.ts }, { k: "note", label: "Anteckning", type: "text", value: e.note || "" }]; break;
+    case "food": title += " mat/dryck"; fields = [
+      { k: "cat", label: "Typ", type: "chips", options: FOOD_CATS, value: e.cat }, { k: "what", label: "Vad?", type: "text", value: e.what || "" },
+      { k: "items", label: "Innehöll", type: "chips", multi: true, options: FOOD_ITEMS, value: e.items || [] },
+      { k: "size", label: "Portion", type: "chips", options: ["Liten", "Normal", "Stor"], value: e.size || "Normal" },
+      { k: "ts", label: "Tid", type: "datetime", value: e.ts }]; break;
+    case "med": title += " medicin"; fields = [
+      { k: "name", label: "Medicin", type: "text", value: e.name }, { k: "dose", label: "Dos", type: "text", value: e.dose || "" },
+      { k: "ts", label: "Tid", type: "datetime", value: e.ts }]; break;
+    case "note": title += " anteckning"; fields = [
+      { k: "text", label: "Text", type: "textarea", rows: 4, value: e.text }, { k: "ts", label: "Tid", type: "datetime", value: e.ts }]; break;
+    case "craving": title += " sug"; fields = [
+      { k: "ok", label: "Klarade du dig utan prilla?", type: "chips", options: [{ v: true, l: "Ja" }, { v: false, l: "Nej" }], value: e.ok },
+      { k: "ts", label: "Tid", type: "datetime", value: e.ts }]; break;
+    default: title += " tid"; fields = [{ k: "ts", label: "Tid", type: "datetime", value: e.ts }];
+  }
+  const v = await formModal(title, fields, { validate: x => {
+    if (x.ended && x.end <= x.ts) return "Slut-tiden måste vara efter start-tiden";
+    if (e.t === "sym" && !x.kinds?.length) return "Välj minst ett symtom";
+    if (e.t === "bp" && (!x.sys || !x.dia)) return "Fyll i övre och nedre värdet";
+    return null;
+  } });
+  if (!v) return false;
+  const patch = { ...v };
+  if ("ended" in v) { patch.end = v.ended ? v.end : null; delete patch.ended; }
+  if (e.t === "sym") patch.kind = v.kinds[0];
+  if (e.t === "med" && e.med !== "other" && v.name !== e.name) patch.med = "other";
+  updEvent(e.id, patch);
+  if (e.t === "sym" && patch.end && st().followup?.symId === e.id) { st().followup = null; save(); }
+  done("Ändrat ✓");
+  return true;
 }

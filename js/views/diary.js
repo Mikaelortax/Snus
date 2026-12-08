@@ -63,14 +63,7 @@ export function renderDiary(root) {
       h("span", { class: "tlicon" }, ICON[e.t] || "•"),
       h("span", { class: "tltext" }, describe(e)),
       h("span", { class: "tlbtns" },
-        h("button", { title: "Ändra tid", onclick: async () => {
-          const v = await formModal("Ändra tid", [{ k: "ts", label: "Ny tid", type: "datetime", value: e.ts }].concat(
-            e.t === "note" ? [{ k: "text", label: "Text", type: "textarea", value: e.text }] : []));
-          if (!v) return;
-          const patch = { ts: v.ts }; if (e.t === "note") patch.text = v.text;
-          if (e.end && v.ts > e.end) patch.end = null;
-          updEvent(e.id, patch); rerender();
-        } }, "🕑"),
+        h("button", { title: "Ändra", onclick: () => A.editEvent(e) }, "✏️"),
         h("button", { title: "Ta bort", onclick: async () => { if (await confirmBox("Ta bort?", "<p>" + describe(e) + " kl. " + hm(e.ts) + "</p>", "Ta bort", "Avbryt", true)) { delEvent(e.id); rerender(); } } }, "✕"))));
   });
   card.append(ul);

@@ -99,7 +99,8 @@ export function renderHome(root) {
   const evs = eventsOn(k).slice(-6).reverse();
   const lg = h("div", { class: "card" }, h("h2", null, "Senast loggat idag"));
   if (!evs.length) lg.append(h("p", { class: "small" }, "Inget loggat än idag."));
-  evs.forEach(e => lg.append(h("div", { class: "logrow" }, h("span", { class: "tltime" }, hm(e.ts)), h("span", null, (ICON[e.t] || "•") + " " + describe(e)))));
+  evs.forEach(e => lg.append(h("button", { class: "logrow", onclick: () => A.editEvent(e) }, h("span", { class: "tltime" }, hm(e.ts)), h("span", { class: "tltext" }, (ICON[e.t] || "•") + " " + describe(e)), h("span", { class: "small" }, "✏️"))));
+  if (evs.length) lg.append(h("div", { class: "small mt" }, "Tryck på en rad för att ändra den."));
   lg.append(h("a", { href: "#oversikt", class: "linkbtn" }, "Visa hela dagboken →"));
   root.append(lg);
 
