@@ -14,6 +14,10 @@ export const ICON = { snus: "🟫", craving: "🫁", med: "💊", sym: "😣", f
 
 /** Text för en händelse (används även i rapporten) */
 export function describe(e) {
+  const base = describeBase(e);
+  return e.exc ? base + " · ⚑ undantag" + (e.excReason ? " (" + e.excReason + ")" : "") : base;
+}
+function describeBase(e) {
   switch (e.t) {
     case "snus": { const p = product(e.p); return p.name + " (" + fmtNum(e.mg) + " mg)"; }
     case "craving": return "Sug" + (e.ok === true ? " – klarade mig utan prilla 💪" : e.ok === false ? " – tog prilla" : "");

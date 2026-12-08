@@ -2,7 +2,7 @@
 import { S, st, save, addEvent, exportJSON, importJSON, resetAll } from "../store.js";
 import { dk, h, uid } from "../util.js";
 import { toast, confirmBox, formModal, requestNotif, notifState, notify, playSound, vibrate, forceUpdate } from "../ui.js";
-export const APP_VERSION = "v13 (8 dec 20:40)";
+export const APP_VERSION = "v14 (8 dec 20:55)";
 import { shareFile } from "./report.js";
 
 let rerender = () => { };

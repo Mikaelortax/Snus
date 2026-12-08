@@ -110,6 +110,12 @@ export function eveningNicotine(k) {
   const from = tsAt(k, minToHm(e)), to = tsAt(addDk(k, 1), minToHm(m));
   return eventsBetween(from, to, "snus").filter(x => x.mg > 0).length;
 }
+/** Kvällen hade nikotin men bara som undantag */
+export function eveningOnlyExc(k) {
+  const { m, e } = zoneBounds();
+  const ev = eventsBetween(tsAt(k, minToHm(e)), tsAt(addDk(k, 1), minToHm(m)), "snus").filter(x => x.mg > 0);
+  return ev.length > 0 && ev.every(x => x.exc);
+}
 export function eveningStatus(k) { // true = ren, false = nikotin, null = ingen data
   if (!dayHasData(k) && !dayHasData(addDk(k, 1))) return null;
   return eveningNicotine(k) === 0;
@@ -120,13 +126,14 @@ export function streak() {
   let n = 0;
   for (let i = 0; i < 1000; i++) {
     const s = eveningStatus(k);
+    if (s === false && eveningOnlyExc(k)) { k = addDk(k, -1); continue; } // undantag: bryter inte, räknas inte
     if (s !== true) break;
     n++; k = addDk(k, -1);
   }
   let current = null;
   if (zoneAt(now) === "evening") {
     const evK = mod(now) >= e ? dk(now) : addDk(dk(now), -1);
-    current = eveningNicotine(evK) === 0;
+    current = eveningNicotine(evK) === 0 ? true : eveningOnlyExc(evK) ? "exc" : false;
   }
   return { n, current };
 }
@@ -241,7 +248,8 @@ export function daySummary(k) {
   // ta även med mat/dryck efter midnatt (innan läggdags efter midnatt)
   const reflux = Math.max(day.eve?.reflux ?? -1, sleep?.nightReflux ?? -1, ...sym.filter(s => s.kind !== "other").map(s => s.sev ?? -1));
   return {
-    k, snus: sn, eveNic: eveningNicotine(k), eveClean: eveningStatus(k),
+    k, snus: sn, eveNic: eveningNicotine(k), eveClean: eveningStatus(k), eveExc: eveningOnlyExc(k),
+    lateFoodExc: lateFood.filter(f => f.exc).length, lateCoffeeExc: lateCoffee.filter(f => f.exc).length,
     sleep, sc, eve: day.eve || null, checks: day.checks || {},
     sym, hives, bp, food, meds, crav, lateFood: lateFood.length, lateCoffee: lateCoffee.length,
     coffee: food.filter(f => (f.items || []).includes("Kaffe")).length + caf.length,
@@ -301,7 +309,9 @@ export function metrics(fromK, toK) {
   return {
     n, used: used.length, days,
     mg: avg(used.map(d => d.snus.mg)), cnt: avg(used.map(d => d.snus.count)),
-    cleanEves: eveKnown.filter(d => d.eveClean).length, eves: eveKnown.length,
+    cleanEves: eveKnown.filter(d => d.eveClean).length, eves: eveKnown.length, excEves: eveKnown.filter(d => d.eveExc).length,
+    lateFoodDays: used.filter(d => d.lateFood).length, lateFoodExcDays: used.filter(d => d.lateFood && d.lateFood === d.lateFoodExc).length,
+    lateCoffeeDays: used.filter(d => d.lateCoffee).length, lateCoffeeExcDays: used.filter(d => d.lateCoffee && d.lateCoffee === d.lateCoffeeExc).length,
     sleepN: sleeps.length, latency: avg(sleeps.map(d => d.sleep.latency)), tst: avg(sleeps.map(d => d.sc?.tst)),
     eff: avg(sleeps.map(d => d.sc?.eff)), quality: avg(sleeps.map(d => d.sleep.quality)), wakings: avg(sleeps.map(d => d.sleep.wakings)),
     wokeTop: top(wokeBy), lateSleep: sleeps.filter(d => (d.sleep.latency || 0) >= 60).length,

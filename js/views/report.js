@@ -114,7 +114,9 @@ export function buildReport(fromK, toK, topics, details) {
       ["Refluxbesvär på kvällen (0–5)", tr(M.refluxEve, hasPrev ? P.refluxEve : null)],
       ["Smärtepisoder", M.symN + " st · snitt " + fmtNum(M.symSev, 1) + "/5"],
       ["Novalucol / Galieve vid behov", (nov ? nov.n : 0) + " / " + (gal ? gal.n : 0) + " gånger"],
-      ["Omeprazol tagen", adh(med("omep"))]
+      ["Omeprazol tagen", adh(med("omep"))],
+      ["Mat/dryck efter matstopp", M.lateFoodDays + (M.lateFoodDays === 1 ? " dag" : " dagar") + (M.lateFoodExcDays ? " (varav " + M.lateFoodExcDays + " undantag)" : "")],
+      ["Kaffe/koffein efter kaffestopp", M.lateCoffeeDays + (M.lateCoffeeDays === 1 ? " dag" : " dagar") + (M.lateCoffeeExcDays ? " (varav " + M.lateCoffeeExcDays + " undantag)" : "")]
     ]);
   }
   if (on("sleep")) o += `<h2>Sömn</h2>` + KV([
@@ -149,7 +151,7 @@ export function buildReport(fromK, toK, topics, details) {
     ["Fas", esc(s.phase.name) + " sedan " + s.phase.start],
     ["Nikotin per dag (snitt)", tr(M.mg, hasPrev ? P.mg : null, { fmt: v => fmtNum(v, 0), unit: " mg" }) + ` <span class="muted">(förut ca ${s.oldLevelMg} mg${M.mg != null ? ", −" + Math.round((1 - M.mg / s.oldLevelMg) * 100) + " %" : ""})</span>`],
     ["Prillor per dag", tr(M.cnt, hasPrev ? P.cnt : null)],
-    ["Kvällar utan nikotin efter " + s.zones.eveningStart, M.cleanEves + " av " + M.eves]
+    ["Kvällar utan nikotin efter " + s.zones.eveningStart, M.cleanEves + " av " + M.eves + (M.excEves ? " (" + M.excEves + " med nikotin som undantag)" : "")]
   ]);
   if (on("meds")) o += `<h2>Mediciner</h2>` + KV(
     M.adherence.map(a => [a.m.name + (a.m.dose ? " " + a.m.dose : ""), "Schemalagd: " + adh(a)])

@@ -68,9 +68,9 @@ export function renderStats(root) {
 
   /* --- Kvällskalender --- */
   const cal = h("div", { class: "cal" });
-  days.forEach(d => cal.append(h("div", { class: "cell " + (d.eveClean === true ? "g" : d.eveClean === false ? "r" : "n"), title: d.k }, String(parseDk(d.k).getDate()))));
+  days.forEach(d => cal.append(h("div", { class: "cell " + (d.eveClean === true ? "g" : d.eveExc ? "y" : d.eveClean === false ? "r" : "n"), title: d.k }, String(parseDk(d.k).getDate()))));
   root.append(h("div", { class: "card" }, h("h2", null, "Kvällar utan nikotin"), cal,
-    h("div", { class: "small mt" }, "🟩 ren kväll  🟥 nikotin efter " + S().zones.eveningStart + "  ⬛ ingen data")));
+    h("div", { class: "small mt" }, "🟩 ren kväll  🟨 undantag  🟥 nikotin efter " + S().zones.eveningStart + "  ⬛ ingen data")));
 
   /* --- Sömn --- */
   root.append(h("div", { class: "card" }, h("h2", null, "Tid att somna (min)"),

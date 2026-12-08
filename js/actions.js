@@ -8,10 +8,22 @@ let rerender = () => { };
 export function setRerender(fn) { rerender = fn; }
 const done = msg => { if (msg) toast(msg); rerender(); };
 
+/* ================= UNDANTAG ================= */
+export const EXC_REASONS = ["Jobb / ute", "Socialt / kalas", "Sjuk / mådde dåligt", "Resa", "Annat"];
+/** Frågar om något som går emot planen var ett undantag. Returnerar orsak (sträng), "" (nej) eller null (avbryt). */
+export async function askException(what) {
+  const r = await modal("Var det ett undantag?",
+    `<p>${what}</p><p class="small">Kunde du inte styra det (jobb, kalas, sjuk…)? Då markeras det som <b>undantag</b>. Det räknas fortfarande med när appen letar samband med dina symtom, men syns som undantag i statistik och rapport och bryter inte streaken.</p>`,
+    [...EXC_REASONS.map(x => ({ text: "Ja – " + x, value: x, cls: "b-sec" })), { text: "Nej, inget undantag", value: "__no", cls: "b-primary" }]);
+  if (r === undefined || r === false) return null;
+  return r === "__no" ? "" : r;
+}
+const excFields = r => r ? { exc: true, excReason: r } : {};
+
 /* ================= SNUS ================= */
 export async function addSnus(pid) {
   ensureAudio();
-  let p = product(pid); const now = new Date(), z = zoneAt(now);
+  let p = product(pid); const now = new Date(), z = zoneAt(now); let nicExc = "";
   // Nikotinfritt: alltid ok, ingen timer. Koffeinprillor (Cafero) följer kaffestoppet.
   if (p.mg === 0) {
     if (p.caffeine && Date.now() >= coffeeStopTs(now)) {
@@ -21,8 +33,10 @@ export async function addSnus(pid) {
         [...(nf ? [{ text: "🟢 Ta " + nf.name + " istället", value: nf.id, cls: "b-primary" }] : []), { text: "Avbryt", value: false }, { text: "Logga ändå", value: pid, cls: "b-danger" }]);
       if (!r) return;
       if (r !== pid) return addSnus(r);
+      var cafExc = await askException(p.name + " efter kaffestoppet.");
+      if (cafExc === null) return;
     }
-    addEvent({ t: "snus", p: pid, mg: 0, caffeine: p.caffeine || 0 });
+    addEvent({ t: "snus", p: pid, mg: 0, caffeine: p.caffeine || 0, ...excFields(typeof cafExc === "string" ? cafExc : "") });
     if (p.caffeine) { playSound("click"); return done("☕ " + p.name + " loggad (" + p.caffeine + " mg koffein)"); }
     playSound("click"); vibrate(40);
     return done("🟢 Nikotinfri loggad – nikotintimern påverkas inte");
@@ -75,9 +89,13 @@ export async function addSnus(pid) {
     if (!r) return;
     pid = r;
     if (product(pid).mg === 0) return addSnus(pid);
+    if (pid === p.id) {
+      nicExc = await askException(level === "danger" ? "Nikotin i kvällszonen." : "Nikotinprilla trots varningen.");
+      if (nicExc === null) return;
+    }
   }
   const pp = product(pid);
-  addEvent({ t: "snus", p: pid, mg: pp.mg });
+  addEvent({ t: "snus", p: pid, mg: pp.mg, ...excFields(nicExc) });
   const min = pp.inMin || S().inMin;
   startIn(min);
   playSound("click"); vibrate(60);
@@ -227,15 +245,21 @@ export async function food(preset = {}) {
   if (!v) return;
   saveFood(v);
 }
-function saveFood(v) {
-  addEvent({ t: "food", ts: v.ts, cat: v.cat, what: v.what || "", items: v.items || [], size: v.size || null });
-  const now = new Date(v.ts), warn = [];
-  if (v.ts >= mealStopTs(now) && v.cat !== "drink") warn.push("efter matstopp");
-  if ((v.items || []).includes("Kaffe") && v.ts >= coffeeStopTs(now)) warn.push("kaffe efter kaffestopp");
-  if (v.ts >= mealStopTs(now) && (v.items || []).some(i => ["Kolsyrat", "Alkohol", "Kaffe", "Juice/citrus"].includes(i))) warn.push("refluxdryck sent");
+async function saveFood(v) {
+  const now = new Date(v.ts), plan = [], warn = [];
+  if (v.ts >= mealStopTs(now) && v.cat !== "drink") plan.push("Mat efter matstoppet");
+  if ((v.items || []).includes("Kaffe") && v.ts >= coffeeStopTs(now)) plan.push("Kaffe efter kaffestoppet");
+  else if (v.ts >= mealStopTs(now) && (v.items || []).some(i => ["Kolsyrat", "Alkohol", "Kaffe", "Juice/citrus"].includes(i))) plan.push("Refluxdryck nära läggdags");
   if ((v.items || []).some(i => ["Juice/citrus", "Kolsyrat", "Energidryck"].includes(i))) warn.push("kan innehålla citronsyra (E330)");
-  if (warn.length) { playSound("warn"); vibrate([150, 80, 150]); done("Loggat – obs: " + warn.join(", ")); }
-  else done("Mat/dryck loggad");
+  let exc = "";
+  if (plan.length) {
+    playSound("warn"); vibrate([150, 80, 150]);
+    exc = await askException(plan.join(" och ") + ".");
+    if (exc === null) return;
+  }
+  addEvent({ t: "food", ts: v.ts, cat: v.cat, what: v.what || "", items: v.items || [], size: v.size || null, ...excFields(exc) });
+  const notes = [...(exc ? ["undantag: " + exc.toLowerCase()] : plan.map(x => x.toLowerCase())), ...warn];
+  done(notes.length ? "Loggat – " + notes.join(", ") : "Mat/dryck loggad");
 }
 export function quickDrink(item) {
   saveFood({ cat: "drink", what: "", items: [item], size: "Normal", ts: Date.now() });
@@ -419,7 +443,9 @@ export async function editEvent(e) {
       { k: "cat", label: "Typ", type: "chips", options: FOOD_CATS, value: e.cat }, { k: "what", label: "Vad?", type: "text", value: e.what || "" },
       { k: "items", label: "Innehöll", type: "chips", multi: true, options: FOOD_ITEMS, value: e.items || [] },
       { k: "size", label: "Portion", type: "chips", options: ["Liten", "Normal", "Stor"], value: e.size || "Normal" },
-      { k: "ts", label: "Tid", type: "datetime", value: e.ts }]; break;
+      { k: "ts", label: "Tid", type: "datetime", value: e.ts },
+      { k: "exc", label: "Undantag (kunde inte styra det)", type: "toggle", value: !!e.exc },
+      { k: "excReason", label: "Orsak", type: "chips", options: EXC_REASONS, value: e.excReason || null }]; break;
     case "med": title += " medicin"; fields = [
       { k: "name", label: "Medicin", type: "text", value: e.name }, { k: "dose", label: "Dos", type: "text", value: e.dose || "" },
       { k: "ts", label: "Tid", type: "datetime", value: e.ts }]; break;
@@ -428,6 +454,9 @@ export async function editEvent(e) {
     case "craving": title += " sug"; fields = [
       { k: "ok", label: "Klarade du dig utan prilla?", type: "chips", options: [{ v: true, l: "Ja" }, { v: false, l: "Nej" }], value: e.ok },
       { k: "ts", label: "Tid", type: "datetime", value: e.ts }]; break;
+    case "snus": title += " prilla"; fields = [{ k: "ts", label: "Tid", type: "datetime", value: e.ts },
+      { k: "exc", label: "Undantag (kunde inte styra det)", type: "toggle", value: !!e.exc },
+      { k: "excReason", label: "Orsak", type: "chips", options: EXC_REASONS, value: e.excReason || null }]; break;
     default: title += " tid"; fields = [{ k: "ts", label: "Tid", type: "datetime", value: e.ts }];
   }
   const v = await formModal(title, fields, { validate: x => {
@@ -440,6 +469,7 @@ export async function editEvent(e) {
   const patch = { ...v };
   if ("ended" in v) { patch.end = v.ended ? v.end : null; delete patch.ended; }
   if (e.t === "sym") patch.kind = v.kinds[0];
+  if ("exc" in v && !v.exc) patch.excReason = null;
   if (e.t === "med" && e.med !== "other" && v.name !== e.name) patch.med = "other";
   updEvent(e.id, patch);
   if (e.t === "sym" && patch.end && st().followup?.symId === e.id) { st().followup = null; save(); }

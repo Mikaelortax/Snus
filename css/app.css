@@ -316,3 +316,4 @@ b.bad{color:var(--danger)} b.good{color:var(--ok)}
 
 button.logrow{width:100%;text-align:left;align-items:center}
 button.logrow .tltext{flex:1}
+.cal .y{background:rgba(245,158,11,.75);color:#0b0d11}

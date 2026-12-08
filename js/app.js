@@ -89,7 +89,7 @@ function renderBanner() {
   else $("#zoneSub").textContent = z === "evening" ? "Grönt läge · bara nikotinfritt till " + S().zones.morningStart : (p ? p.name + (p.max ? " · max " + p.max + " st" : "") : "");
   $("#clock").textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
   const s = streak();
-  $("#streakNum").textContent = s.n + " " + (s.n === 1 ? "dag" : "dagar") + (s.current === true ? " · ikväll ✅" : s.current === false ? " · ikväll ❌" : "");
+  $("#streakNum").textContent = s.n + " " + (s.n === 1 ? "dag" : "dagar") + (s.current === true ? " · ikväll ✅" : s.current === "exc" ? " · ikväll ⚑ undantag" : s.current === false ? " · ikväll ❌" : "");
 }
 
 /* ---------- Sekundloop ---------- */
