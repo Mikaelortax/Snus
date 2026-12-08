@@ -11,7 +11,12 @@ const done = msg => { if (msg) toast(msg); rerender(); };
 /* ================= SNUS ================= */
 export async function addSnus(pid) {
   ensureAudio();
-  const p = product(pid), now = new Date(), z = zoneAt(now);
+  let p = product(pid); const now = new Date(), z = zoneAt(now);
+  // Samma sort finns för flera zoner (t.ex. General White förmiddag/eftermiddag) → räkna på rätt zon
+  if (!p.temp && p.zone !== z && z !== "evening") {
+    const twin = S().products.find(q => q.zone === z && !q.temp && q.name === p.name && q.mg === p.mg);
+    if (twin) { pid = twin.id; p = twin; }
+  }
   const w = []; let level = "warn"; const alt = [];
   const pl = pauseLeftMs();
   if (pl > 0 && p.mg > 0) w.push(`<p class="w">⏳ <b>Pausen pågår.</b> Det är <b>${Math.ceil(pl / 60000)} min</b> kvar (till ${hm(timer().end)}).</p>`);

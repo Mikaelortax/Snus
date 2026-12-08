@@ -11,9 +11,9 @@ export const DEFAULT_SETTINGS = {
   zones: { morningStart: "06:00", afternoonStart: "13:00", eveningStart: "20:30" },
   products: [
     { id: "xtra", name: "Knox Xtra Stark", mg: 17.1, zone: "morning", max: 4, color: "#f97316", until: "12:00", inMin: 25, stockLeft: 168, perCan: 24, temp: true },
-    { id: "knox", name: "Knox White", mg: 11, zone: "morning", max: 6, color: "#f59e0b" },
-    { id: "ld", name: "LD Signum White", mg: 7.2, zone: "afternoon", max: 4, color: "#3b82f6" },
-    { id: "zero", name: "Onico / Qvitt", mg: 0, zone: "evening", max: null, color: "#10b981" }
+    { id: "knox", name: "General White", mg: 8, zone: "morning", max: 6, color: "#f59e0b" },
+    { id: "ld", name: "General White", mg: 8, zone: "afternoon", max: 4, color: "#3b82f6" },
+    { id: "zero", name: "Nikotinfritt (0 mg)", mg: 0, zone: "evening", max: null, color: "#10b981" }
   ],
   wakeTime: "07:00",
   bedTime: "00:00",
@@ -59,6 +59,15 @@ export function load() {
   // Fyll på nya standardinställningar om de saknas
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) if (state.settings[k] === undefined) state.settings[k] = JSON.parse(JSON.stringify(v));
   state.phases = state.phases || [];
+  // Byte till General White Portion (8 mg) för både förmiddag och eftermiddag + blandat nikotinfritt
+  if (!state.gwMigrated) {
+    const P = id => state.settings.products.find(p => p.id === id);
+    if (P("knox")) Object.assign(P("knox"), { name: "General White", mg: 8 });
+    if (P("ld")) Object.assign(P("ld"), { name: "General White", mg: 8 });
+    if (P("zero")) P("zero").name = "Nikotinfritt (0 mg)";
+    state.events.forEach(e => { if (e.t === "snus" && (e.p === "knox" || e.p === "ld")) e.mg = 8; });
+    state.gwMigrated = true; save();
+  }
   // Lägg till tillfälligt lager Knox Xtra Stark en gång
   if (!state.xtraAdded) {
     if (!state.settings.products.find(p => p.id === "xtra")) state.settings.products.unshift(JSON.parse(JSON.stringify(DEFAULT_SETTINGS.products[0])));
