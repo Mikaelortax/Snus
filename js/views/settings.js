@@ -1,7 +1,8 @@
 // Vy: Inställningar
 import { S, st, save, addEvent, exportJSON, importJSON, resetAll } from "../store.js";
 import { dk, h, uid } from "../util.js";
-import { toast, confirmBox, formModal, requestNotif, notifState, notify, playSound, vibrate } from "../ui.js";
+import { toast, confirmBox, formModal, requestNotif, notifState, notify, playSound, vibrate, forceUpdate } from "../ui.js";
+export const APP_VERSION = "v13 (8 dec 20:40)";
 import { shareFile } from "./report.js";
 
 let rerender = () => { };
@@ -132,7 +133,8 @@ export function renderSettings(root) {
     } }, "🗑️ Radera all data"))));
 
   root.append(h("div", { class: "rowbtns" }, h("button", { onclick: async () => { const m = await import("../app.js"); m.showIntro(); } }, "❓ Visa introduktionen igen")));
-  root.append(h("p", { class: "small center" }, "SnusKoll & Reflux v3 · data sparas lokalt"));
+  root.append(h("div", { class: "rowbtns" }, h("button", { class: "on", onclick: forceUpdate }, "🔄 Hämta senaste versionen")));
+  root.append(h("p", { class: "small center" }, "SnusKoll & Reflux · version " + APP_VERSION + " · dina data påverkas inte av uppdateringar"));
 }
 
 async function newPhase() {

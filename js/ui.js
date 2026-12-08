@@ -179,7 +179,21 @@ export function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); 
 /* ---------- Notiser ---------- */
 let swReg = null;
 export function registerSW() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => swReg = r).catch(() => { });
+  if (!("serviceWorker" in navigator)) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { swReg = r; r.update().catch(() => { }); }).catch(() => { });
+  // När en ny version tagit över: ladda om en gång så att nya filer används
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && swReg) swReg.update().catch(() => { }); });
+}
+/** Rensa sparade filer och ladda om – rör inte dina data */
+export async function forceUpdate() {
+  try {
+    if ("caches" in window) for (const k of await caches.keys()) await caches.delete(k);
+    if ("serviceWorker" in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+  } catch (e) { }
+  location.replace(location.pathname + "?v=" + Date.now() + location.hash);
 }
 export function notifState() { return "Notification" in window ? Notification.permission : "unsupported"; }
 export async function notify(title, body, tag = "snuskoll") {
