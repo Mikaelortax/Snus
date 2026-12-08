@@ -1,7 +1,7 @@
 // Startpunkt: routing, banner, sekundloop, påminnelser
 import { load, S, st, save, getDayOf } from "./store.js";
 import { $, dk, h, pad, hm } from "./util.js";
-import { zoneAt, zoneRange, ZONE_META, zoneProduct, streak, timer, dueItems, mealStopTs, coffeeStopTs } from "./logic.js";
+import { zoneAt, zoneRange, ZONE_META, zoneProduct, streak, timer, dueItems, mealStopTs, coffeeStopTs, startPause } from "./logic.js";
 import { registerSW, notify, playSound, vibrate, ensureAudio, setWakeLock, toast, modal, closeModal } from "./ui.js";
 import * as A from "./actions.js";
 import { renderSnus, updateTimer, setSnusRerender } from "./views/snus.js";
@@ -102,9 +102,11 @@ function tick() {
     t.fired = true; save();
     playSound("done");
     if (t.mode === "in") { vibrate([500, 200, 500, 200, 500]); notify("⏰ Spotta ut prillan", (t.min || S().inMin) + " minuter har gått. Tryck för att starta pausen.", "timer"); }
-    else { vibrate([300, 150, 300]); notify("✅ Pausen är slut", "Känn efter om du verkligen behöver en till.", "timer"); }
+    else { vibrate([300, 150, 300]); notify("✅ Nikotinprilla ok nu", "Känn efter om du behöver – en nikotinfri går också bra.", "timer"); }
     if (current() === "hem" || current() === "snus") render();
   }
+  // Glömde trycka "spottat ut" → pausen räknas från när prillan skulle ut (efter 10 min marginal)
+  if (t && t.mode === "in" && Date.now() > t.end + 10 * 60000) { startPause(t.end); if (current() === "snus" || current() === "hem") render(); }
   setWakeLock(S().wakeLock && !!t && Date.now() < t.end + 5 * 60000);
 
   if (dk() !== lastDate) { lastDate = dk(); toast("🌅 Ny dag – dagens räkning börjar om"); render(); }

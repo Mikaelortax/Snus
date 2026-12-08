@@ -50,13 +50,17 @@ export function renderSettings(root) {
     p.until !== undefined ? row("Får tas fram till", inp(p, "until", "time")) : null,
     p.inMin !== undefined ? row("Max inne", inp(p, "inMin", "number"), "min") : null,
     p.stockLeft !== undefined ? row("Prillor kvar i lagret", inp(p, "stockLeft", "number"), "1 dosa = " + (p.perCan || 24)) : null,
-    h("div", { class: "small" }, "Zon: " + ({ morning: "förmiddag", afternoon: "eftermiddag", evening: "kväll" }[p.zone])))));
+    h("div", { class: "small" }, "Zon: " + ({ morning: "förmiddag", afternoon: "eftermiddag", evening: "kväll", any: "hela dygnet" }[p.zone]) + (p.caffeine ? " · " + p.caffeine + " mg koffein, följer kaffestoppet" : "")))));
   root.append(card("Snus",
     row("Förmiddag börjar", inp(s.zones, "morningStart", "time")),
     row("Eftermiddag börjar", inp(s.zones, "afternoonStart", "time")),
     row("Kvällszon börjar", inp(s.zones, "eveningStart", "time")),
     row("Prilla inne max", inp(s, "inMin", "number"), "min"),
-    row("Paus mellan prillor", inp(s, "pauseMin", "number"), "min"),
+    row("Paus mellan nikotinprillor (start)", inp(s, "pauseMin", "number"), "min"),
+    row("Pausen ökar med", inp(s, "pauseStepMin", "number"), "min per steg (0 = av)"),
+    row("…var", inp(s, "pauseStepDays", "number"), "dagar"),
+    row("Längsta paus", inp(s, "pauseMaxMin", "number"), "min"),
+    row("Ökningen började", inp(s, "pauseStepStart", "date")),
     row("Gamla nivån", inp(s, "oldLevelMg", "number"), "mg/dag"),
     prods));
 

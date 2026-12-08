@@ -78,7 +78,7 @@ export function renderHome(root) {
   grid.append(tile("🌙", "Kvällsavstämning", eve ? "Ifylld ✓" : "Inte ifylld", eve ? "Reflux " + (eve.reflux ?? "–") + "/5 · UAS " + (ud ?? "–") : "Reflux, utslag, mående", !eve && now.getTime() > bedTs(now) - 3 * 3600000, () => A.evening()));
   // Snus
   const sn = snusDay(k);
-  grid.append(tile("🟫", "Snus idag", sn.count + " prillor · " + fmtNum(sn.mg, 0) + " mg", zoneAt(now) === "evening" ? "Kvällszon: bara 0 mg" : "Tryck för timer & logga", false, () => location.hash = "#snus"));
+  grid.append(tile("🟫", "Snus idag", sn.events.filter(e => e.mg > 0).length + " nikotin · " + sn.events.filter(e => !e.mg).length + " nikotinfria", fmtNum(sn.mg, 0) + " mg nikotin · " + (zoneAt(now) === "evening" ? "kvällszon: bara 0 mg" : "tryck för timer"), false, () => location.hash = "#snus"));
   // Mat
   const food = eventsOn(k, "food");
   grid.append(tile("🍽️", "Mat & dryck", food.length + " loggade idag", "Kaffestopp " + S().coffeeStop, false, () => A.food()));

@@ -12,6 +12,21 @@ const done = msg => { if (msg) toast(msg); rerender(); };
 export async function addSnus(pid) {
   ensureAudio();
   let p = product(pid); const now = new Date(), z = zoneAt(now);
+  // Nikotinfritt: alltid ok, ingen timer. Koffeinprillor (Cafero) följer kaffestoppet.
+  if (p.mg === 0) {
+    if (p.caffeine && Date.now() >= coffeeStopTs(now)) {
+      playSound("warn"); vibrate([250, 100, 250]);
+      const nf = S().products.find(q => q.mg === 0 && !q.caffeine);
+      const r = await modal("☕ Kaffestopp passerat", `<p class="w">${esc(p.name)} innehåller ca <b>${p.caffeine} mg koffein</b> – lika mycket som en kopp kaffe. Efter kaffestoppet (${S().coffeeStop}) stör koffeinet insomningen, och det kan också ge mer reflux.</p>`,
+        [...(nf ? [{ text: "🟢 Ta " + nf.name + " istället", value: nf.id, cls: "b-primary" }] : []), { text: "Avbryt", value: false }, { text: "Logga ändå", value: pid, cls: "b-danger" }]);
+      if (!r) return;
+      if (r !== pid) return addSnus(r);
+    }
+    addEvent({ t: "snus", p: pid, mg: 0, caffeine: p.caffeine || 0 });
+    if (p.caffeine) { playSound("click"); return done("☕ " + p.name + " loggad (" + p.caffeine + " mg koffein)"); }
+    playSound("click"); vibrate(40);
+    return done("🟢 Nikotinfri loggad – nikotintimern påverkas inte");
+  }
   // Samma sort finns för flera zoner (t.ex. General White förmiddag/eftermiddag) → räkna på rätt zon
   if (!p.temp && p.zone !== z && z !== "evening") {
     const twin = S().products.find(q => q.zone === z && !q.temp && q.name === p.name && q.mg === p.mg);
@@ -19,7 +34,11 @@ export async function addSnus(pid) {
   }
   const w = []; let level = "warn"; const alt = [];
   const pl = pauseLeftMs();
-  if (pl > 0 && p.mg > 0) w.push(`<p class="w">⏳ <b>Pausen pågår.</b> Det är <b>${Math.ceil(pl / 60000)} min</b> kvar (till ${hm(timer().end)}).</p>`);
+  if (pl > 0 && p.mg > 0) {
+    w.push(`<p class="w">⏳ <b>Nästa nikotinprilla tidigast ${hm(timer().end)}</b> – ${Math.ceil(pl / 60000)} min kvar.<br>Ta en nikotinfri så länge, den är alltid ok.</p>`);
+    const nf = S().products.find(q => q.mg === 0);
+    if (nf) alt.push({ text: "🟢 Ta en nikotinfri istället", value: nf.id, cls: "b-primary" });
+  }
   const t = timer();
   if (t && t.mode === "in" && t.end > Date.now() && p.mg > 0) w.push(`<p class="w">👄 Du har redan en prilla inne (sedan ${hm(t.start)}). Spotta ut den först.</p>`);
   if (!inStock(p)) {
@@ -41,8 +60,8 @@ export async function addSnus(pid) {
   if (p.mg > 0 && z === "evening") {
     level = "danger";
     const zp = zoneProduct("evening");
-    w.push(`<p class="d">🚫 <b>Kvällszon – nikotin stör nu sömnen</b> och slappnar av övre magmunnen, vilket förvärrar refluxen i natt. Ta hellre <b>${esc(zp ? zp.name : "nikotinfritt")} (0 mg)</b>.<br><br>Loggar du den här bryts kvälls-streaken.</p>`);
-    if (zp) alt.unshift({ text: "🟢 Ta " + zp.name + " (0 mg) istället", value: zp.id, cls: "b-primary" });
+    w.push(`<p class="d">🚫 <b>Kvällszon – nikotin stör nu sömnen</b> och slappnar av övre magmunnen, vilket förvärrar refluxen i natt. Ta hellre <b>${esc(zp ? zp.name : "nikotinfritt")}</b>.<br><br>Loggar du den här bryts kvälls-streaken.</p>`);
+    if (zp) alt.unshift({ text: "🟢 Ta " + zp.name + " istället", value: zp.id, cls: "b-primary" });
   }
   const cnt = snusDay(dk()).byP[pid] || 0;
   if (p.max && cnt >= p.max) w.push(`<p class="w">📊 Du har redan tagit ${cnt} st ${esc(p.name)} idag – det är ditt maxmål (${p.max}).</p>`);
@@ -51,10 +70,11 @@ export async function addSnus(pid) {
     playSound(level); vibrate(level === "danger" ? [400, 100, 400, 100, 400] : [250, 100, 250]);
     const btns = level === "danger"
       ? [...alt, { text: "Avbryt", value: false }, { text: "Logga ändå (" + p.name + ")", value: pid, cls: "b-danger" }]
-      : [{ text: "Avbryt – jag väntar", value: false, cls: "b-primary" }, ...alt, { text: "Logga ändå (" + p.name + ")", value: pid, cls: "b-danger" }];
+      : [...alt, { text: "Avbryt – jag väntar", value: false, cls: alt.length ? "b-sec" : "b-primary" }, { text: "Logga ändå (" + p.name + ")", value: pid, cls: "b-danger" }];
     const r = await modal(level === "danger" ? "⚠️ Stopp – kvällszon" : "⚠️ Vänta lite", w.join(""), btns);
     if (!r) return;
     pid = r;
+    if (product(pid).mg === 0) return addSnus(pid);
   }
   const pp = product(pid);
   addEvent({ t: "snus", p: pid, mg: pp.mg });
@@ -65,7 +85,7 @@ export async function addSnus(pid) {
     const nx = S().products.find(q => q.zone === pp.zone && !q.temp);
     await modal("🎉 Lagret är slut!", `<p>Sista prillan ${esc(pp.name)} är tagen. Från och med nu gäller <b>${esc(nx ? nx.name : "nästa sort")}</b> på ${pp.zone === "morning" ? "förmiddagarna" : "den här tiden"}.</p>`);
   }
-  done("+1 " + pp.name + " · timer " + min + " min startad" + (pp.stockLeft != null ? " · " + pp.stockLeft + " kvar i lagret" : ""));
+  done("+1 " + pp.name + " · spotta ut om " + min + " min" + (pp.stockLeft != null ? " · " + pp.stockLeft + " kvar i lagret" : ""));
 }
 
 /* ================= SUG ================= */

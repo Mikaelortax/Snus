@@ -26,10 +26,14 @@ export function zoneRange(z) {
 }
 export const product = id => S().products.find(p => p.id === id) || { id, name: id, mg: 0, color: "#888" };
 /** Huvudsort för zonen (inte tillfälligt lager) */
-export const zoneProduct = z => S().products.find(p => p.zone === z && !p.temp) || S().products.find(p => p.zone === z);
+export const zoneProduct = z => (z === "evening" ? S().products.find(p => p.mg === 0 && !p.caffeine) : null)
+  || S().products.find(p => p.zone === z && !p.temp && p.mg > 0) || S().products.find(p => p.zone === z);
+export const nicFree = () => S().products.find(p => p.mg === 0 && !p.caffeine);
+export const caffeineProducts = () => S().products.filter(p => p.caffeine);
 export const inStock = p => p.stockLeft == null || p.stockLeft > 0;
 /** Tidsfönster för en sort, t.ex. 06:00–12:00 för Xtra Stark */
 export function prodRange(p) {
+  if (p.zone === "any") return "hela dygnet";
   const r = zoneRange(p.zone);
   return p.until ? r.split("–")[0] + "–" + p.until : r;
 }
@@ -46,8 +50,23 @@ export function startIn(min) {
   min = min || S().inMin;
   const n = Date.now(); st().timer = { mode: "in", start: n, end: n + min * 60000, fired: false, min }; save();
 }
-export function startPause() {
-  const n = Date.now(); st().timer = { mode: "pause", start: n, end: n + S().pauseMin * 60000, fired: false }; save();
+/** Pausen mellan nikotinprillor – ökar automatiskt steg för steg */
+export function pauseNow(k = dk()) {
+  const s = S(), base = s.pauseMin || 30, step = s.pauseStepMin || 0, every = Math.max(1, s.pauseStepDays || 7), max = s.pauseMaxMin || base;
+  if (!step || !s.pauseStepStart) return base;
+  const d = daysBetween(s.pauseStepStart, k);
+  if (d < 0) return base;
+  return Math.min(max, base + Math.floor(d / every) * step);
+}
+export function nextPauseStep(k = dk()) {
+  const s = S(), cur = pauseNow(k), every = Math.max(1, s.pauseStepDays || 7);
+  if (!s.pauseStepMin || !s.pauseStepStart || cur >= (s.pauseMaxMin || cur)) return null;
+  const d = Math.max(0, daysBetween(s.pauseStepStart, k));
+  const nextK = addDk(s.pauseStepStart, (Math.floor(d / every) + 1) * every);
+  return { k: nextK, min: Math.min(s.pauseMaxMin, cur + s.pauseStepMin) };
+}
+export function startPause(from) {
+  const n = from || Date.now(); st().timer = { mode: "pause", start: n, end: n + pauseNow() * 60000, fired: false }; save();
 }
 export function stopTimer() { st().timer = null; save(); }
 export function pauseLeftMs() {
@@ -195,14 +214,15 @@ export function daySummary(k) {
   const sym = eventsOn(k, "sym"), hives = eventsOn(k, "hives"), bp = eventsOn(k, "bp"), food = eventsOn(k, "food"), meds = eventsOn(k, "med"), crav = eventsOn(k, "craving");
   const ms = mealStopTs(new Date(tsAt(k, "12:00"))), cs = coffeeStopTs(new Date(tsAt(k, "12:00")));
   const lateFood = food.filter(f => f.ts >= ms && (f.cat === "meal" || f.cat === "snack" || (f.items || []).some(i => ["Kaffe", "Kolsyrat", "Alkohol", "Juice/citrus", "Energidryck"].includes(i))));
-  const lateCoffee = food.filter(f => f.ts >= cs && (f.items || []).includes("Kaffe"));
+  const caf = eventsOn(k, "snus").filter(e => product(e.p).caffeine);
+  const lateCoffee = food.filter(f => f.ts >= cs && (f.items || []).includes("Kaffe")).concat(caf.filter(e => e.ts >= cs));
   // ta även med mat/dryck efter midnatt (innan läggdags efter midnatt)
   const reflux = Math.max(day.eve?.reflux ?? -1, sleep?.nightReflux ?? -1, ...sym.filter(s => s.kind !== "other").map(s => s.sev ?? -1));
   return {
     k, snus: sn, eveNic: eveningNicotine(k), eveClean: eveningStatus(k),
     sleep, sc, eve: day.eve || null, checks: day.checks || {},
     sym, hives, bp, food, meds, crav, lateFood: lateFood.length, lateCoffee: lateCoffee.length,
-    coffee: food.filter(f => (f.items || []).includes("Kaffe")).length,
+    coffee: food.filter(f => (f.items || []).includes("Kaffe")).length + caf.length,
     reflux: reflux >= 0 ? reflux : null,
     hasData: dayHasData(k)
   };

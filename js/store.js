@@ -7,13 +7,18 @@ const TODAY = dk();
 export const DEFAULT_SETTINGS = {
   oldLevelMg: 222,
   inMin: 35,
-  pauseMin: 30,
+  pauseMin: 30,          // paus mellan nikotinprillor vid start
+  pauseStepMin: 10,      // ökning per steg
+  pauseStepDays: 7,      // hur ofta pausen ökar
+  pauseMaxMin: 120,      // högsta paus
+  pauseStepStart: TODAY, // när ökningen började
   zones: { morningStart: "06:00", afternoonStart: "13:00", eveningStart: "20:30" },
   products: [
     { id: "xtra", name: "Knox Xtra Stark", mg: 17.1, zone: "morning", max: 4, color: "#f97316", until: "12:00", inMin: 25, stockLeft: 168, perCan: 24, temp: true },
     { id: "knox", name: "General White", mg: 8, zone: "morning", max: 6, color: "#f59e0b" },
     { id: "ld", name: "General White", mg: 8, zone: "afternoon", max: 4, color: "#3b82f6" },
-    { id: "zero", name: "Nikotinfritt (0 mg)", mg: 0, zone: "evening", max: null, color: "#10b981" }
+    { id: "zero", name: "Nikotinfritt (0 mg)", mg: 0, zone: "any", max: null, color: "#10b981" },
+    { id: "cafero", name: "Cafero (koffein)", mg: 0, caffeine: 80, zone: "any", max: null, color: "#b45309" }
   ],
   wakeTime: "07:00",
   bedTime: "00:00",
@@ -67,6 +72,17 @@ export function load() {
     if (P("zero")) P("zero").name = "Nikotinfritt (0 mg)";
     state.events.forEach(e => { if (e.t === "snus" && (e.p === "knox" || e.p === "ld")) e.mg = 8; });
     state.gwMigrated = true; save();
+  }
+  // Nikotinfritt gäller hela dygnet (bara nikotinet har regler)
+  if (!state.nicFreeAny) {
+    const z = state.settings.products.find(p => p.id === "zero");
+    if (z) z.zone = "any";
+    state.nicFreeAny = true; save();
+  }
+  // Cafero – nikotinfri men med koffein (följer kaffestoppet)
+  if (!state.caferoAdded) {
+    if (!state.settings.products.find(p => p.id === "cafero")) state.settings.products.push({ id: "cafero", name: "Cafero (koffein)", mg: 0, caffeine: 80, zone: "any", max: null, color: "#b45309" });
+    state.caferoAdded = true; save();
   }
   // Lägg till tillfälligt lager Knox Xtra Stark en gång
   if (!state.xtraAdded) {
