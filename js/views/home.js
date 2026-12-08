@@ -26,7 +26,7 @@ export function renderHome(root) {
   }
   due.forEach(it => {
     nTodo++;
-    const act = { med: () => A.logMed(it.id), bp: () => A.bp(), sleep: () => A.sleepDiary(it.key.split(":")[1]), eve: () => A.evening(it.key.split(":")[1]) }[it.kind];
+    const act = { med: () => A.logMed(it.id), bp: () => A.bp(), sleep: () => A.sleepDiary(it.key.split(":")[1]), eve: () => A.evening() }[it.kind];
     todo.append(item(it.icon, it.title, it.body, [[it.kind === "med" ? "Tagit" : "Fyll i", act, "ok"], ["Senare", () => { getDayOf(k).dismissed[it.key] = true; save(); rerender(); }]]));
   });
   if (nTodo) root.append(todo);
@@ -67,7 +67,7 @@ export function renderHome(root) {
   grid.append(tile("🔴", "Utslag (UAS7)", u7 ? (u7.days >= 4 ? u7.score + "/42 · " + uasLabel(u7.est) : "Skattat " + u7.days + " av 7 dagar") : "Ej skattat", (u7 ? u7.days + " av 7 dagar ifyllda · " : "") + "logga nya utslag", false, A.hives));
   // Kväll
   const evK = dk(bedTs(now) - 6 * 3600000), eve = st().days[evK]?.eve;
-  grid.append(tile("🌙", "Kvällsavstämning", eve ? "Ifylld ✓" : "Inte ifylld", eve ? "Reflux " + (eve.reflux ?? "–") + "/5 · UAS " + (ud ?? "–") : "Reflux, utslag, mående", !eve && now.getTime() > bedTs(now) - 3 * 3600000, () => A.evening(evK)));
+  grid.append(tile("🌙", "Kvällsavstämning", eve ? "Ifylld ✓" : "Inte ifylld", eve ? "Reflux " + (eve.reflux ?? "–") + "/5 · UAS " + (ud ?? "–") : "Reflux, utslag, mående", !eve && now.getTime() > bedTs(now) - 3 * 3600000, () => A.evening()));
   // Snus
   const sn = snusDay(k);
   grid.append(tile("🟫", "Snus idag", sn.count + " prillor · " + fmtNum(sn.mg, 0) + " mg", zoneAt(now) === "evening" ? "Kvällszon: bara 0 mg" : "Tryck för timer & logga", false, () => location.hash = "#snus"));

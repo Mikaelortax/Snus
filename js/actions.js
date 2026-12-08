@@ -1,6 +1,6 @@
 // Användarflöden: loggning med formulär och varningar
 import { S, st, save, addEvent, updEvent, getEvent, getDayOf, eventsOn, lastEvent } from "./store.js";
-import { dk, hm, fmtNum, esc, h, hmToMin } from "./util.js";
+import { dk, hm, fmtNum, esc, h, hmToMin, fmtDate } from "./util.js";
 import { modal, formModal, confirmBox, toast, playSound, vibrate, ensureAudio, closeModal } from "./ui.js";
 import { zoneAt, product, zoneProduct, prodRange, productAllowedNow, inStock, timer, startIn, startPause, pauseLeftMs, snusDay, med, bpLevel, mealStopTs, coffeeStopTs, sleepNightKey, sleepCalc } from "./logic.js";
 
@@ -291,7 +291,17 @@ export async function sleepDiary(nightK) {
 
 /* ================= KVÄLLSAVSTÄMNING ================= */
 export async function evening(k) {
-  k = k || (new Date().getHours() < 12 ? dk(Date.now() - 86400000) : dk());
+  if (!k) {
+    // Kvällsavstämningen gäller den kväll/dag du nyss haft. På förmiddagen frågar vi vilken.
+    const today = dk(), yest = dk(Date.now() - 86400000);
+    if (new Date().getHours() < 12) {
+      k = await modal("🌙 Vilken kväll gäller det?", `<p>Kvällsavstämningen beskriver <b>en dag och kvällen innan du somnade</b>. Fyller du i den på förmiddagen är det oftast gårdagen du menar.</p>`, [
+        { text: "Igår kväll (" + fmtDate(yest) + ")", value: yest, cls: "b-primary" },
+        { text: "Idag (" + fmtDate(today) + ")", value: today, cls: "b-sec" },
+        { text: "Avbryt", value: false }]);
+      if (!k) return;
+    } else k = today;
+  }
   const day = getDayOf(k), e = day.eve || {};
   const fields = [
     { k: "reflux", label: "Reflux / halsbränna ikväll", type: "scale", min: 0, max: 5, value: e.reflux, ends: ["inget", "svårt"] },
@@ -307,7 +317,7 @@ export async function evening(k) {
     ...S().checks.map(c => ({ k: "c_" + c.id, label: c.text, type: "toggle", value: !!day.checks[c.id] })),
     { k: "note", label: "Anteckning", type: "textarea", value: e.note || "" }
   ];
-  const v = await formModal("🌙 Kvällsavstämning", fields);
+  const v = await formModal("🌙 Kvällsavstämning – " + fmtDate(k), fields);
   if (!v) return;
   const eve = {};
   for (const [kk, val] of Object.entries(v)) {

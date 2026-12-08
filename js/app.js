@@ -45,7 +45,7 @@ const LOG_ITEMS = [
   ["🩺", "Blodtryck", "Två mätningar, 1 min mellanrum", A.bp],
   ["🔴", "Utslag", "Nässelutslag – när, var, klåda, utlösare", A.hives],
   ["😴", "Sömndagbok", "Hur du sov i natt – fylls i på morgonen", () => A.sleepDiary()],
-  ["🌙", "Kvällsavstämning", "Reflux, utslag (UAS), mående – innan du sover", () => A.evening()],
+  ["🌙", "Kvällsavstämning", "Hur dagen och kvällen var – fyll i innan du sover", () => A.evening()],
   ["🍽️", "Mat & dryck", "Måltid, mellanmål eller dryck", () => A.food()],
   ["☕", "Kaffe (snabb)", "Loggar en kopp direkt", () => A.quickDrink("Kaffe")],
   ["🟫", "Prilla", "Gå till snusräknaren och timern", () => { location.hash = "#snus"; }],
