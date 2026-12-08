@@ -170,8 +170,21 @@ export function sleepCalc(s) {
   if (lo == null) lo = bed; else { if (lo < 12 * 60) lo += 1440; if (lo < bed) lo = bed; }
   fw += 1440; if (oob == null) oob = fw; else { oob += 1440; if (oob < fw) oob = fw; }
   const tib = oob - bed;
-  const tst = Math.max(0, fw - lo - (s.latency || 0) - (s.waso || 0));
-  return { tib, tst, eff: tib > 0 ? Math.round(tst / tib * 100) : null };
+  const win = Math.max(0, fw - lo);          // från släckt till slutligt uppvaknande
+  const lat = s.latency || 0, waso = s.waso || 0;
+  let tst = win - lat - waso, merged = false;
+  if (tst < 0) {
+    // Troligen räknades insomningen in i "vaken under natten" – använd den största av dem
+    merged = true;
+    tst = Math.max(0, win - Math.max(lat, waso));
+  }
+  return { tib, tst, eff: tib > 0 ? Math.round(tst / tib * 100) : null, asleepAt: minToHm(lo + Math.min(lat, win)), win, merged, lo, fw };
+}
+/** Text som beskriver natten, t.ex. "Somnade ca 04:30 · sov ca 2 h 20 min" */
+export function sleepText(s) {
+  const c = sleepCalc(s); if (!c) return "";
+  const h = Math.floor(c.tst / 60), m = c.tst % 60;
+  return "Somnade ca " + c.asleepAt + " · sov ca " + (h ? h + " h " : "") + m + " min · " + (c.eff ?? "–") + " % av tiden i sängen";
 }
 
 /* ---------- Dagsammanfattning (statistik/rapport) ---------- */

@@ -90,7 +90,7 @@ export function buildReport(fromK, toK, topics, details) {
   const s = S();
   const n = range(fromK, toK).length;
   const M = metrics(fromK, toK), P = metrics(addDk(fromK, -n), addDk(fromK, -1));
-  const hasPrev = P.used > 0;
+  const hasPrev = P.used >= Math.min(5, Math.ceil(n / 2)); // jämför bara om förra perioden har tillräckligt med data
   const fromTs = parseDk(fromK).getTime(), toTs = parseDk(addDk(toK, 1)).getTime();
   const ev = eventsBetween(fromTs, toTs);
   const on = t => topics.includes(t);
@@ -128,7 +128,7 @@ export function buildReport(fromK, toK, topics, details) {
     M.wokeTop ? ["Vanligaste orsak att vakna", esc(M.wokeTop)] : null
   ]);
   if (on("bp")) o += `<h2>Blodtryck (hemmamätning)</h2>` + KV([
-    ["Antal mätningar", M.bpN + (s.bp.enabled ? " · planerat var " + s.bp.everyDays + ":e dag" : "")],
+    ["Antal mätningar", M.bpN + " (" + new Set(M.bp.map(b => b.sess || b.id)).size + " tillfällen)" + (s.bp.enabled ? " · planerat var " + s.bp.everyDays + ":e dag" : "")],
     ["Medelvärde", M.bpN ? Math.round(M.sys) + "/" + Math.round(M.dia) + " mmHg" + (hasPrev && P.bpN ? ` <span class="muted">(innan ${Math.round(P.sys)}/${Math.round(P.dia)})</span>` : "") : "–", M.bpN && (M.sys >= 135 || M.dia >= 85) ? "hi" : ""],
     ["Medelpuls", M.pulse != null ? Math.round(M.pulse) + " slag/min" : "–"],
     ["Högsta värde", M.bpMax ? M.bpMax.sys + "/" + M.bpMax.dia + " (" + dk(M.bpMax.ts) + ")" : "–"],
@@ -138,7 +138,7 @@ export function buildReport(fromK, toK, topics, details) {
     const u = M.uas7;
     o += `<h2>Nässelutslag (urtikaria)</h2>` + KV([
       ["UAS7 senaste 7 dagarna", u ? (u.days >= 4 ? u.score + "/42" + (u.days < 7 ? " (" + u.days + " av 7 dagar, uppskattat " + u.est + ")" : "") + " – " + uasLabel(u.est) : "för få dagar (" + u.days + " av 7 ifyllda)") : "ej skattat"],
-      ["UAS7 snitt för perioden", M.uasWeekly != null ? tr(M.uasWeekly, hasPrev ? P.uasWeekly : null, { fmt: v => fmtNum(v, 0) }) + "/42 (" + M.uasDays + " dagar skattade)" : "–"],
+      ["UAS7 snitt för perioden", M.uasWeekly != null ? tr(M.uasWeekly, hasPrev ? P.uasWeekly : null, { fmt: v => fmtNum(v, 0) + "/42" }) + " (" + M.uasDays + " dagar skattade)" : "–"],
       ["Utslagsepisoder", M.hivesN + " st · ≈ " + fmtNum(M.hivesPerWeek, 1) + "/vecka"],
       M.areasTop ? ["Vanligaste ställen", esc(M.areasTop)] : null,
       M.trigTop ? ["Misstänkta utlösare", esc(M.trigTop)] : null,

@@ -9,6 +9,7 @@ import { renderHome, updateMini, setHomeRerender } from "./views/home.js";
 import { setDiaryRerender } from "./views/diary.js";
 import { setStatsRerender } from "./views/stats.js";
 import { renderOverview, setOverviewRerender } from "./views/overview.js";
+import { renderSleep, setSleepRerender } from "./views/sleep.js";
 import { renderReport } from "./views/report.js";
 import { renderSettings, setSettingsRerender } from "./views/settings.js";
 
@@ -19,6 +20,7 @@ const VIEWS = {
   hem: { title: "Hem", render: renderHome },
   snus: { title: "Snus", render: renderSnus },
   oversikt: { title: "Översikt", render: renderOverview },
+  somn: { title: "Sömn", render: renderSleep },
   lakare: { title: "Till läkaren", render: renderReport },
   installningar: { title: "Inställningar", render: renderSettings }
 };
@@ -36,7 +38,7 @@ function render() {
   renderBanner();
   window.scrollTo(0, y);
 }
-[A.setRerender, setSnusRerender, setHomeRerender, setDiaryRerender, setStatsRerender, setOverviewRerender, setSettingsRerender].forEach(f => f(render));
+[A.setRerender, setSnusRerender, setHomeRerender, setDiaryRerender, setStatsRerender, setOverviewRerender, setSleepRerender, setSettingsRerender].forEach(f => f(render));
 
 /* ---------- Stora plus-knappen: allt som går att logga ---------- */
 const LOG_ITEMS = [

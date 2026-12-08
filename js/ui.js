@@ -126,8 +126,16 @@ export function buildForm(fields) {
 }
 
 /** Öppnar ett formulär i modal. Returnerar värden eller null. */
-export async function formModal(title, fields, { submit = "Spara", validate } = {}) {
+export async function formModal(title, fields, { submit = "Spara", validate, live } = {}) {
   const form = buildForm(fields);
+  if (live) {
+    // Sammanfattning som uppdateras medan man fyller i
+    const box = h("div", { class: "livebox" });
+    const upd = () => setTimeout(() => { box.innerHTML = live(form.values()) || ""; }, 0);
+    form.prepend(box);
+    form.addEventListener("input", upd); form.addEventListener("click", upd); form.addEventListener("change", upd);
+    upd();
+  }
   while (true) {
     const ok = await modal(title, form, [{ text: submit, value: true, cls: "b-primary" }, { text: "Avbryt", value: false }]);
     if (!ok) return null;

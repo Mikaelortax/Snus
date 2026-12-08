@@ -51,17 +51,25 @@ export function renderHome(root) {
   const grid = h("div", { class: "tiles" });
   // Sömn
   const nk = sleepNightKey(now), sl = st().days[nk]?.sleep, sc = sleepCalc(sl);
-  grid.append(tile("😴", "Sömndagbok", sl ? (sc ? fmtDur(sc.tst) + " sömn" : "Ifylld") : "Inte ifylld", sl ? "Somnade efter " + fmtDur(sl.latency) : "Hur sov du i natt?", !sl, () => A.sleepDiary(nk)));
+  grid.append(tile("😴", "Sömn", sl ? (sc ? fmtDur(sc.tst) + " sömn" : "Ifylld") : "Inte ifylld", sl ? "Somnade ca " + (sc ? sc.asleepAt : "–") + " · tryck för översikt" : "Tryck för att fylla i", !sl, () => sl ? (location.hash = "#somn") : A.sleepDiary(nk)));
   // Mediciner
   const sched = S().meds.filter(m => medScheduledOn(m, k));
   const takenN = sched.filter(m => medTakenOn(m.id, k).length >= Math.max(1, (m.times || []).length)).length;
-  grid.append(tile("💊", "Mediciner", sched.length ? takenN + " av " + sched.length + " tagna" : "Inga planerade idag",
-    sched.map(m => (medTakenOn(m.id, k).length ? "✓ " : "○ ") + m.name).join(" · ") || "Tryck för vid behov", takenN < sched.length, A.medPicker));
+  const allMeds = eventsOn(k, "med");
+  const extra = allMeds.filter(e => !sched.some(m => m.id === e.med));
+  grid.append(tile("💊", "Mediciner", allMeds.length + " tagna idag",
+    (sched.length ? "Planerade: " + takenN + " av " + sched.length : "") + (extra.length ? (sched.length ? " · " : "") + "vid behov: " + extra.map(e => e.name).join(", ") : ""),
+    takenN < sched.length, A.medPicker));
   // Blodtryck
-  const lb = lastEvent("bp"), nd = bpNextDue();
+  const lb0 = lastEvent("bp"), nd = bpNextDue();
+  let lb = lb0;
+  if (lb0) { // snitt av senaste mättillfället (mätning 1 + 2)
+    const same = eventsOn(dk(lb0.ts), "bp").filter(e => lb0.sess ? e.sess === lb0.sess : e.id === lb0.id);
+    lb = { sys: Math.round(same.reduce((a, e) => a + e.sys, 0) / same.length), dia: Math.round(same.reduce((a, e) => a + e.dia, 0) / same.length), n: same.length, ts: lb0.ts };
+  }
   const bpDue = nd && nd <= k;
   grid.append(tile("🩺", "Blodtryck", lb ? lb.sys + "/" + lb.dia + (bpLevel(lb.sys, lb.dia) === "ok" ? "" : " ⚠️") : "Ingen mätning än",
-    bpDue ? "Dags att mäta idag" : nd ? "Nästa: " + (nd === addDk(k, 1) ? "imorgon" : fmtDate(nd)) : "", bpDue, A.bp));
+    (lb ? (dk(lb.ts) === k ? "Idag" : fmtDate(dk(lb.ts))) + (lb.n > 1 ? " (snitt av " + lb.n + ")" : "") + " · " : "") + (bpDue ? "dags att mäta" : nd ? "nästa " + (nd === addDk(k, 1) ? "imorgon" : fmtDate(nd)) : ""), bpDue, A.bp));
   // Utslag (UAS)
   const ud = uasDay(k), u7 = uas7(k);
   grid.append(tile("🔴", "Utslag (UAS7)", u7 ? (u7.days >= 4 ? u7.score + "/42 · " + uasLabel(u7.est) : "Skattat " + u7.days + " av 7 dagar") : "Ej skattat", (u7 ? u7.days + " av 7 dagar ifyllda · " : "") + "logga nya utslag", false, A.hives));

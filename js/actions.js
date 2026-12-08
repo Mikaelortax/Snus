@@ -1,8 +1,8 @@
 // Användarflöden: loggning med formulär och varningar
 import { S, st, save, addEvent, updEvent, getEvent, getDayOf, eventsOn, lastEvent } from "./store.js";
-import { dk, hm, fmtNum, esc, h, hmToMin, fmtDate } from "./util.js";
+import { dk, hm, fmtNum, esc, h, hmToMin, fmtDate, addDk } from "./util.js";
 import { modal, formModal, confirmBox, toast, playSound, vibrate, ensureAudio, closeModal } from "./ui.js";
-import { zoneAt, product, zoneProduct, prodRange, productAllowedNow, inStock, timer, startIn, startPause, pauseLeftMs, snusDay, med, bpLevel, mealStopTs, coffeeStopTs, sleepNightKey, sleepCalc } from "./logic.js";
+import { sleepText, zoneAt, product, zoneProduct, prodRange, productAllowedNow, inStock, timer, startIn, startPause, pauseLeftMs, snusDay, med, bpLevel, mealStopTs, coffeeStopTs, sleepNightKey, sleepCalc } from "./logic.js";
 
 let rerender = () => { };
 export function setRerender(fn) { rerender = fn; }
@@ -265,12 +265,12 @@ export const openHives = () => eventsOn(dk(), "hives").concat(eventsOn(dk(Date.n
 export async function sleepDiary(nightK) {
   nightK = nightK || sleepNightKey();
   const day = getDayOf(nightK), s = day.sleep || {};
-  const v = await formModal("😴 Sömndagbok – natten " + nightK.slice(5).replace("-", "/"), [
+  const v = await formModal("😴 Natten " + fmtDate(nightK) + " → " + fmtDate(addDk(nightK, 1)), [
     { k: "bed", label: "Gick till sängs", type: "time", value: s.bed || S().bedTime },
     { k: "lightsOut", label: "Släckte / försökte sova", type: "time", value: s.lightsOut || s.bed || S().bedTime },
     { k: "latency", label: "Tid att somna", type: "duration", value: s.latency ?? "", presets: [15, 30, 60, 90, 120, 150, 180, 240] },
     { k: "wakings", label: "Antal uppvaknanden", type: "number", value: s.wakings ?? "", presets: [0, 1, 2, 3, 4, 5] },
-    { k: "waso", label: "Vaken totalt under natten", type: "duration", value: s.waso ?? "", presets: [0, 15, 30, 60, 90, 120] },
+    { k: "waso", label: "Vaken under natten", hint: "(efter att du somnat – räkna inte med insomningen)", type: "duration", value: s.waso ?? "", presets: [0, 15, 30, 60, 90, 120] },
     { k: "finalWake", label: "Vaknade slutligen", type: "time", value: s.finalWake || S().wakeTime },
     { k: "outOfBed", label: "Steg upp", type: "time", value: s.outOfBed || s.finalWake || S().wakeTime },
     { k: "quality", label: "Sömnkvalitet", type: "scale", min: 1, max: 5, value: s.quality, ends: ["mycket dålig", "mycket bra"] },
@@ -282,7 +282,12 @@ export async function sleepDiary(nightK) {
     { k: "screen", label: "Mobil/skärm sista timmen", type: "toggle", value: s.screen ?? false },
     { k: "nap", label: "Tupplur igår", type: "duration", value: s.nap ?? "", presets: [0, 15, 30, 60, 90] },
     { k: "note", label: "Anteckning", type: "textarea", value: s.note || "", placeholder: "Drömmar, tankar, vad som störde…" }
-  ]);
+  ], {
+    live: x => {
+      const c = sleepCalc(x); if (!c) return "";
+      return `<b>😴 ${sleepText(x)}</b>` + (c.merged ? `<div class="small">Insomning + vaken-tid blev längre än natten, så jag räknar som att vaken-tiden inkluderar insomningen.</div>` : "");
+    }
+  });
   if (!v) return;
   day.sleep = v; save();
   const c = sleepCalc(v);
