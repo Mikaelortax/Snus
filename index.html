@@ -23,20 +23,21 @@
       <div class="sub" id="zoneSub">–</div>
       <div class="streak">🌙 Kvälls-streak: <span id="streakNum">0</span></div>
     </div>
-    <div class="clock" id="clock">--:--</div>
+    <div class="hright"><div class="clock" id="clock">--:--</div><button id="gear" aria-label="Inställningar">⚙️</button></div>
   </div>
 </header>
 
+<div class="wrap"><h1 class="ptitle" id="pageTitle"></h1></div>
 <main class="wrap" id="view">
   <noscript><p style="padding:20px">Appen behöver JavaScript.</p></noscript>
 </main>
 
 <nav class="tabs">
-  <a href="#idag"><span>🏠</span>Idag</a>
-  <a href="#dagbok"><span>📖</span>Dagbok</a>
-  <a href="#statistik"><span>📈</span>Statistik</a>
-  <a href="#rapport"><span>🩺</span>Rapport</a>
-  <a href="#installningar"><span>⚙️</span>Inställn.</a>
+  <a href="#hem"><span>🏠</span>Hem</a>
+  <a href="#snus"><span>🟫</span>Snus</a>
+  <button id="logBtn" class="logbtn" aria-label="Logga"><span>＋</span>Logga</button>
+  <a href="#oversikt"><span>📊</span>Översikt</a>
+  <a href="#lakare"><span>🩺</span>Läkare</a>
 </nav>
 
 <div class="modal" id="modal">

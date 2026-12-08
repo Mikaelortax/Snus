@@ -101,6 +101,11 @@ export function renderStats(root) {
   root.append(h("div", { class: "card" }, h("h2", null, "Utslag (episoder/dag)"),
     h("div", { html: bars(days.map(d => ({ label: d.k, short: short(d.k), v: d.hasData ? d.hives.length : null })), { colorFn: () => "#ef4444" }) })));
 
+  /* --- UAS --- */
+  root.append(h("div", { class: "card" }, h("h2", null, "Utslag – UAS per dag (0–6)"),
+    h("div", { html: bars(days.map(d => ({ label: d.k, short: short(d.k), v: d.eve && d.eve.uasW != null ? (d.eve.uasW || 0) + (d.eve.uasI || 0) : null })), { maxV: 6.5, colorFn: d => d.v >= 4 ? "#ef4444" : d.v >= 2 ? "#f59e0b" : "#34d399" }) }),
+    h("div", { class: "small" }, "Fylls i via kvällsavstämningen.")));
+
   /* --- Medicin --- */
   const medCard = h("div", { class: "card" }, h("h2", null, "Medicin"));
   S().meds.forEach(m => {

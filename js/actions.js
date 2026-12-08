@@ -206,23 +206,32 @@ export function quickDrink(item) {
 export async function bp() {
   const last = lastEvent("bp");
   const v = await formModal("🩺 Blodtryck", [
-    { type: "info", html: "Sitt still 5 min, fötterna i golvet, armen i hjärthöjd. Mät gärna 2 gånger med 1 min mellanrum och logga båda." },
+    { type: "info", html: "<b>Så mäter du:</b> sitt still 5 min, fötterna i golvet, armen i hjärthöjd. Ingen prilla, kaffe eller rökning 30 min innan. Mät 2 gånger med 1 min mellanrum." },
+    { type: "info", html: "<b>Mätning 1</b>" },
     { k: "sys", label: "Övre (systoliskt)", type: "number", unit: "mmHg", placeholder: last ? String(last.sys) : "120" },
     { k: "dia", label: "Nedre (diastoliskt)", type: "number", unit: "mmHg", placeholder: last ? String(last.dia) : "80" },
     { k: "pulse", label: "Puls", type: "number", unit: "slag/min", placeholder: "70" },
+    { type: "info", html: "<b>Mätning 2</b> (efter 1 min – valfritt)" },
+    { k: "sys2", label: "Övre", type: "number", unit: "mmHg" },
+    { k: "dia2", label: "Nedre", type: "number", unit: "mmHg" },
+    { k: "pulse2", label: "Puls", type: "number", unit: "slag/min" },
     { k: "arm", label: "Arm", type: "chips", options: ["Vänster", "Höger"], value: last?.arm || "Vänster" },
     { k: "ts", label: "Tid", type: "datetime" },
     { k: "note", label: "Anteckning", type: "text", placeholder: "t.ex. stressad, efter kaffe, efter prilla" }
-  ], { validate: x => !x.sys || !x.dia ? "Fyll i övre och nedre värdet" : x.sys < 50 || x.sys > 260 || x.dia < 30 || x.dia > 160 ? "Kontrollera värdena" : null });
+  ], { validate: x => !x.sys || !x.dia ? "Fyll i övre och nedre värdet för mätning 1" : (x.sys2 && !x.dia2) || (!x.sys2 && x.dia2) ? "Fyll i både övre och nedre för mätning 2" : x.sys < 50 || x.sys > 260 || x.dia < 30 || x.dia > 160 ? "Kontrollera värdena" : null });
   if (!v) return;
-  addEvent({ t: "bp", ts: v.ts, sys: v.sys, dia: v.dia, pulse: v.pulse, arm: v.arm, note: v.note });
-  const lv = bpLevel(v.sys, v.dia);
+  const sess = Date.now().toString(36);
+  addEvent({ t: "bp", ts: v.ts, sys: v.sys, dia: v.dia, pulse: v.pulse, arm: v.arm, note: v.note, sess });
+  if (v.sys2 && v.dia2) addEvent({ t: "bp", ts: v.ts + 60000, sys: v.sys2, dia: v.dia2, pulse: v.pulse2, arm: v.arm, note: "mätning 2", sess });
+  const msys = v.sys2 && v.dia2 ? Math.round((v.sys + v.sys2) / 2) : v.sys, mdia = v.sys2 && v.dia2 ? Math.round((v.dia + v.dia2) / 2) : v.dia;
+  v.sys = msys; v.dia = mdia;
+  const lv = bpLevel(Math.max(msys, v.sys2 || 0) >= 180 ? 180 : msys, mdia);
   if (lv === "danger") {
     playSound("danger");
     await modal("⚠️ Mycket högt värde", `<p class="d"><b>${v.sys}/${v.dia}</b> är mycket högt. Vila 5 minuter och mät igen.<br><br>Om det fortfarande är så högt: <b>ring 1177</b> för råd idag. Har du bröstsmärta, andnöd, svår huvudvärk, synpåverkan, svaghet eller talsvårigheter: <b>ring 112</b>.</p>`);
     done();
   } else if (lv === "high") done(`Loggat ${v.sys}/${v.dia} – över hemmagränsen 135/85`);
-  else done(`Blodtryck ${v.sys}/${v.dia} loggat ✅`);
+  else done(`Blodtryck ${v.sys}/${v.dia}${v.sys2 ? " (snitt)" : ""} loggat ✅`);
 }
 
 /* ================= UTSLAG (urtikaria) ================= */
@@ -287,10 +296,13 @@ export async function evening(k) {
   const fields = [
     { k: "reflux", label: "Reflux / halsbränna ikväll", type: "scale", min: 0, max: 5, value: e.reflux, ends: ["inget", "svårt"] },
     { k: "swallow", label: "Ont att svälja saliv ikväll?", type: "chips", options: ["Nej", "Lite", "Ja"], value: e.swallow || null },
-    { k: "itch", label: "Klåda / utslag idag", type: "scale", min: 0, max: 5, value: e.itch, ends: ["inget", "mycket"] },
+    { type: "info", html: "<b>Utslag senaste dygnet (UAS)</b> – används av vården för att följa nässelutslag." },
+    { k: "uasW", label: "Hur många utslag (kvaddlar)?", type: "chips", options: [{ v: 0, l: "0 Inga" }, { v: 1, l: "1 Få (under 20)" }, { v: 2, l: "2 Måttligt (20–50)" }, { v: 3, l: "3 Många (över 50 / stora fält)" }], value: e.uasW ?? null },
+    { k: "uasI", label: "Hur mycket klåda?", type: "chips", options: [{ v: 0, l: "0 Ingen" }, { v: 1, l: "1 Lätt" }, { v: 2, l: "2 Måttlig – besvärande" }, { v: 3, l: "3 Svår – stör sömn/vardag" }], value: e.uasI ?? null },
     { k: "back", label: "Ryggvärk idag", type: "scale", min: 0, max: 5, value: e.back, ends: ["ingen", "svår"] },
     { k: "stress", label: "Stress idag", type: "scale", min: 0, max: 5, value: e.stress, ends: ["lugn", "mycket"] },
     { k: "mood", label: "Dagsform", type: "scale", min: 1, max: 5, value: e.mood, ends: ["dålig", "bra"] },
+    { k: "alarm", label: "Har något av detta hänt idag?", hint: "(viktigt för vården)", type: "chips", multi: true, options: ["Maten fastnar när jag sväljer", "Kräkts", "Blod i kräkning / kaffesump", "Svart avföring", "Gått ner i vikt utan att försöka"], value: e.alarm || [] },
     { k: "exercise", label: "Rörelse/träning idag", type: "chips", options: ["Ingen", "Promenad", "Träning"], value: e.exercise || null },
     ...S().checks.map(c => ({ k: "c_" + c.id, label: c.text, type: "toggle", value: !!day.checks[c.id] })),
     { k: "note", label: "Anteckning", type: "textarea", value: e.note || "" }
@@ -302,6 +314,12 @@ export async function evening(k) {
     if (kk.startsWith("c_")) day.checks[kk.slice(2)] = val; else eve[kk] = val;
   }
   day.eve = eve; save();
+  if ((eve.alarm || []).length) {
+    playSound("warn");
+    const bleed = eve.alarm.some(a => /Blod|Svart/.test(a));
+    await modal(bleed ? "🚨 Sök vård idag" : "⚠️ Kontakta vårdcentralen",
+      `<p class="d">${eve.alarm.join(", ")} är varningssignaler som vården behöver veta om. ${bleed ? "<b>Blod i kräkning eller svart avföring: ring 1177 nu</b> – vid stor blödning, yrsel eller svimning ring 112." : "Kontakta vårdcentralen eller 1177 inom kort och berätta."}</p>`);
+  }
   done("Kvällsavstämning sparad – sov gott 🌙");
 }
 

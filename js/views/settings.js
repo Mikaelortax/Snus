@@ -96,6 +96,7 @@ export function renderSettings(root) {
 
   /* Blodtryck */
   root.append(card("Blodtryck",
+    h("p", { class: "small" }, "Följ vårdcentralens instruktion (just nu: varannan dag). Mät gärna vid samma tid varje gång. Vill de ha täta mätningar en period – ställ in 1 = varje dag."),
     h("label", { class: "srow" }, h("span", null, "Påminnelse på"), (() => { const c = h("input", { type: "checkbox", class: "tgl" }); c.checked = s.bp.enabled; c.onchange = () => { s.bp.enabled = c.checked; save(); }; return c; })()),
     row("Var X:e dag", inp(s.bp, "everyDays", "number")),
     row("Klockan", inp(s.bp, "time", "time"))));
@@ -126,7 +127,8 @@ export function renderSettings(root) {
       if (await confirmBox("Radera ALL data?", "<p class='d'>Alla loggar, inställningar och historik tas bort. Gör en backup först!</p>", "Radera allt", "Avbryt", true)) { resetAll(); toast("All data raderad"); rerender(); }
     } }, "🗑️ Radera all data"))));
 
-  root.append(h("p", { class: "small center" }, "SnusKoll & Reflux v2 · data sparas lokalt"));
+  root.append(h("div", { class: "rowbtns" }, h("button", { onclick: async () => { const m = await import("../app.js"); m.showIntro(); } }, "❓ Visa introduktionen igen")));
+  root.append(h("p", { class: "small center" }, "SnusKoll & Reflux v3 · data sparas lokalt"));
 }
 
 async function newPhase() {

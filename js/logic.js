@@ -200,3 +200,62 @@ export function range(fromK, toK) {
   return out;
 }
 export { avg, sum, addDays, parseDk };
+
+/* ---------- UAS7 (urtikaria-aktivitet) ---------- */
+// Dagligt UAS = kvaddlar (0–3) + klåda (0–3). UAS7 = summa 7 dagar (0–42).
+export function uasDay(k) {
+  const e = st().days[k]?.eve;
+  if (!e || e.uasW == null || e.uasI == null) return null;
+  return e.uasW + e.uasI;
+}
+export function uas7(endK) {
+  let s = 0, n = 0;
+  for (let i = 0; i < 7; i++) { const v = uasDay(addDk(endK, -i)); if (v != null) { s += v; n++; } }
+  return n ? { score: s, days: n, est: n < 7 ? Math.round(s / n * 7) : s } : null;
+}
+export function uasLabel(score) {
+  if (score == null) return "–";
+  if (score === 0) return "utslagsfri";
+  if (score <= 6) return "välkontrollerad";
+  if (score <= 15) return "lindrig";
+  if (score <= 27) return "måttlig";
+  return "svår";
+}
+
+/* ---------- Nyckeltal för en period (rapport + trender) ---------- */
+export function metrics(fromK, toK) {
+  const ks = range(fromK, toK), days = ks.map(daySummary), n = ks.length;
+  const used = days.filter(d => d.hasData);
+  const perWeek = c => used.length ? c / used.length * 7 : null;
+  const sleeps = days.filter(d => d.sleep);
+  const bp = days.flatMap(d => d.bp), sym = days.flatMap(d => d.sym), hv = days.flatMap(d => d.hives), meds = days.flatMap(d => d.meds);
+  const refluxDays = used.filter(d => (d.eve?.reflux || 0) > 0 || d.sym.some(s => s.kind !== "other" && s.kind !== "back")).length;
+  const refluxNights = sleeps.filter(d => (d.sleep.nightReflux || 0) > 0 || (d.sleep.wokeBy || []).some(w => /Reflux|Bröst/.test(w))).length;
+  const alarm = days.filter(d => d.eve?.alarm?.length).map(d => ({ k: d.k, list: d.eve.alarm }));
+  const wokeBy = {}; sleeps.forEach(d => (d.sleep.wokeBy || []).forEach(w => wokeBy[w] = (wokeBy[w] || 0) + 1));
+  const areas = {}; hv.forEach(x => (x.areas || []).forEach(a => areas[a] = (areas[a] || 0) + 1));
+  const trig = {}; hv.forEach(x => (x.trigger || []).forEach(a => trig[a] = (trig[a] || 0) + 1));
+  const uasVals = ks.map(uasDay).filter(v => v != null);
+  const adherence = S().meds.filter(m => m.kind === "scheduled").map(m => {
+    const sch = days.filter(d => d.k <= dk() && medScheduledOn(m, d.k));
+    return { m, sched: sch.length, taken: sch.filter(d => d.meds.some(e => e.med === m.id)).length };
+  });
+  const prn = S().meds.filter(m => m.kind === "prn").map(m => ({ m, n: meds.filter(e => e.med === m.id).length }));
+  const eveKnown = days.filter(d => d.eveClean !== null && d.k < dk());
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => k + " (" + v + ")").join(", ");
+  return {
+    n, used: used.length, days,
+    mg: avg(used.map(d => d.snus.mg)), cnt: avg(used.map(d => d.snus.count)),
+    cleanEves: eveKnown.filter(d => d.eveClean).length, eves: eveKnown.length,
+    sleepN: sleeps.length, latency: avg(sleeps.map(d => d.sleep.latency)), tst: avg(sleeps.map(d => d.sc?.tst)),
+    eff: avg(sleeps.map(d => d.sc?.eff)), quality: avg(sleeps.map(d => d.sleep.quality)), wakings: avg(sleeps.map(d => d.sleep.wakings)),
+    wokeTop: top(wokeBy), lateSleep: sleeps.filter(d => (d.sleep.latency || 0) >= 60).length,
+    refluxDays, refluxNights, refluxPerWeek: perWeek(refluxDays), symN: sym.length, symSev: avg(sym.map(s => s.sev)),
+    refluxEve: avg(used.map(d => d.eve?.reflux)), alarm,
+    bpN: bp.length, sys: avg(bp.map(b => b.sys)), dia: avg(bp.map(b => b.dia)), pulse: avg(bp.map(b => b.pulse)),
+    bpMax: bp.length ? bp.reduce((a, b) => b.sys > a.sys ? b : a) : null, bpHigh: bp.filter(b => b.sys >= 135 || b.dia >= 85).length, bp,
+    hivesN: hv.length, hivesPerWeek: perWeek(hv.length), areasTop: top(areas), trigTop: top(trig), hv,
+    uasAvgDay: avg(uasVals), uasDays: uasVals.length, uas7: uas7(toK), uasWeekly: avg(uasVals) != null ? avg(uasVals) * 7 : null,
+    adherence, prn, sym, meds
+  };
+}

@@ -2,11 +2,13 @@
 import { load, S, st, save, getDayOf } from "./store.js";
 import { $, dk, h, pad, hm } from "./util.js";
 import { zoneAt, zoneRange, ZONE_META, zoneProduct, streak, timer, dueItems, mealStopTs, coffeeStopTs } from "./logic.js";
-import { registerSW, notify, playSound, vibrate, ensureAudio, setWakeLock, toast } from "./ui.js";
-import { setRerender } from "./actions.js";
-import { renderToday, updateTimer, setTodayRerender } from "./views/today.js";
-import { renderDiary, setDiaryRerender } from "./views/diary.js";
-import { renderStats, setStatsRerender } from "./views/stats.js";
+import { registerSW, notify, playSound, vibrate, ensureAudio, setWakeLock, toast, modal, closeModal } from "./ui.js";
+import * as A from "./actions.js";
+import { renderSnus, updateTimer, setSnusRerender } from "./views/snus.js";
+import { renderHome, updateMini, setHomeRerender } from "./views/home.js";
+import { setDiaryRerender } from "./views/diary.js";
+import { setStatsRerender } from "./views/stats.js";
+import { renderOverview, setOverviewRerender } from "./views/overview.js";
 import { renderReport } from "./views/report.js";
 import { renderSettings, setSettingsRerender } from "./views/settings.js";
 
@@ -14,13 +16,14 @@ load();
 registerSW();
 
 const VIEWS = {
-  idag: { title: "Idag", render: renderToday },
-  dagbok: { title: "Dagbok", render: renderDiary },
-  statistik: { title: "Statistik", render: renderStats },
-  rapport: { title: "Rapport", render: renderReport },
+  hem: { title: "Hem", render: renderHome },
+  snus: { title: "Snus", render: renderSnus },
+  oversikt: { title: "Översikt", render: renderOverview },
+  lakare: { title: "Till läkaren", render: renderReport },
   installningar: { title: "Inställningar", render: renderSettings }
 };
-const current = () => (location.hash || "#idag").slice(1) in VIEWS ? (location.hash || "#idag").slice(1) : "idag";
+const ALIAS = { idag: "hem", dagbok: "oversikt", statistik: "oversikt", rapport: "lakare" };
+const current = () => { let v = (location.hash || "#hem").slice(1); v = ALIAS[v] || v; return v in VIEWS ? v : "hem"; };
 
 function render() {
   const v = current();
@@ -28,10 +31,50 @@ function render() {
   const y = window.scrollY;
   VIEWS[v].render(root);
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + v));
+  $("#pageTitle").textContent = VIEWS[v].title;
+  $("#gear").classList.toggle("on", v === "installningar");
   renderBanner();
   window.scrollTo(0, y);
 }
-[setRerender, setTodayRerender, setDiaryRerender, setStatsRerender, setSettingsRerender].forEach(f => f(render));
+[A.setRerender, setSnusRerender, setHomeRerender, setDiaryRerender, setStatsRerender, setOverviewRerender, setSettingsRerender].forEach(f => f(render));
+
+/* ---------- Stora plus-knappen: allt som går att logga ---------- */
+const LOG_ITEMS = [
+  ["😣", "Fick ont / symtom", "Bröstsmärta, sväljsmärta, sura uppstötningar…", A.symptom],
+  ["💊", "Medicin", "Omeprazol, Desloratadin, Novalucol, Galieve, Alvedon…", A.medPicker],
+  ["🩺", "Blodtryck", "Två mätningar, 1 min mellanrum", A.bp],
+  ["🔴", "Utslag", "Nässelutslag – när, var, klåda, utlösare", A.hives],
+  ["😴", "Sömndagbok", "Hur du sov i natt – fylls i på morgonen", () => A.sleepDiary()],
+  ["🌙", "Kvällsavstämning", "Reflux, utslag (UAS), mående – innan du sover", () => A.evening()],
+  ["🍽️", "Mat & dryck", "Måltid, mellanmål eller dryck", () => A.food()],
+  ["☕", "Kaffe (snabb)", "Loggar en kopp direkt", () => A.quickDrink("Kaffe")],
+  ["🟫", "Prilla", "Gå till snusräknaren och timern", () => { location.hash = "#snus"; }],
+  ["🫁", "Sug", "Andas 2 minuter istället för en prilla", A.craving],
+  ["📝", "Anteckning", "Allt annat – t.ex. samtal med vården", A.note]
+];
+function openLogMenu() {
+  ensureAudio();
+  const list = h("div", { class: "logmenu" }, ...LOG_ITEMS.map(([i, t, d, fn]) =>
+    h("button", { class: "logitem", onclick: () => { closeModal(undefined); setTimeout(fn, 50); } },
+      h("span", { class: "li" }, i), h("span", null, h("b", null, t), h("span", { class: "small" }, d)))));
+  modal("Vad vill du logga?", list, [{ text: "Stäng", value: false }]);
+}
+$("#logBtn").addEventListener("click", openLogMenu);
+$("#gear").addEventListener("click", () => { location.hash = current() === "installningar" ? "#hem" : "#installningar"; });
+
+/* ---------- Introduktion första gången ---------- */
+export function showIntro() {
+  modal("👋 Välkommen till SnusKoll", `
+    <div class="intro">
+      <p><b>🏠 Hem</b> – det viktigaste för idag. Rutor för sömn, mediciner, blodtryck, utslag och kvällskoll. <b>Tryck på en ruta</b> för att fylla i eller ändra.</p>
+      <p><b>➕ Den gröna knappen</b> i mitten – här loggar du allt: symtom, medicin, blodtryck, utslag, mat, sömn…</p>
+      <p><b>🟫 Snus</b> – räknare, 35/30-minuterstimer och lagret av Knox Xtra Stark.</p>
+      <p><b>📊 Översikt</b> – dagbok (allt du loggat, kan ändras i efterhand) och statistik.</p>
+      <p><b>🩺 Läkare</b> – en kort rapport till vårdcentralen där du väljer vad som ska med.</p>
+      <p><b>⚙️</b> uppe till höger – tider, mediciner, allergier och backup.</p>
+      <p class="small">Tips: tryck "Aktivera notiser" under ⚙️ så får du påminnelser.</p>
+    </div>`, [{ text: "Kom igång", value: true, cls: "b-primary" }]).then(() => { st().seenIntro = true; save(); });
+}
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 
 function renderBanner() {
@@ -58,7 +101,7 @@ function tick() {
     playSound("done");
     if (t.mode === "in") { vibrate([500, 200, 500, 200, 500]); notify("⏰ Spotta ut prillan", (t.min || S().inMin) + " minuter har gått. Tryck för att starta pausen.", "timer"); }
     else { vibrate([300, 150, 300]); notify("✅ Pausen är slut", "Känn efter om du verkligen behöver en till.", "timer"); }
-    if (current() === "idag") render();
+    if (current() === "hem" || current() === "snus") render();
   }
   setWakeLock(S().wakeLock && !!t && Date.now() < t.end + 5 * 60000);
 
@@ -67,13 +110,14 @@ function tick() {
     lastZone = zoneAt(now); render();
     if (lastZone === "evening") { playSound("remind"); notify("🌙 Kvällszon börjar", "Från nu: bara nikotinfritt. Skydda sömnen och magmunnen.", "zone"); }
   }
-  if (current() === "idag") updateTimer();
+  if (current() === "snus") updateTimer();
+  if (current() === "hem") updateMini();
 
   if (now.getMinutes() !== lastMin) {
     lastMin = now.getMinutes();
     checkReminders(now);
     renderBanner();
-    if (current() === "idag" && !document.getElementById("modal").classList.contains("show")) render();
+    if (current() === "hem" && !document.getElementById("modal").classList.contains("show")) render();
   }
 }
 setInterval(tick, 1000);
@@ -103,3 +147,4 @@ $("#modal").addEventListener("click", e => { if (e.target.id === "modal") { /* t
 
 render();
 tick();
+if (!st().seenIntro) setTimeout(showIntro, 400);

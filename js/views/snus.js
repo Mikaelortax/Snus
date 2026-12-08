@@ -7,68 +7,10 @@ import { confirmBox, toast, playSound, setWakeLock, wakeLockSupported, ensureAud
 
 const RING = 2 * Math.PI * 92;
 
-export function renderToday(root) {
+export function renderSnus(root) {
   const k = dk(), now = new Date(), z = zoneAt(now);
   root.innerHTML = "";
-
-  /* --- Att göra (påminnelser) --- */
-  const due = dueItems(now);
-  const fu = st().followup;
-  if (due.length || (fu && Date.now() >= fu.due)) {
-    const card = h("div", { class: "card todo" }, h("h2", null, "Att göra nu"));
-    if (fu && Date.now() >= fu.due) {
-      const s = getEvent(fu.symId);
-      if (s && !s.end) card.append(h("div", { class: "todoitem" },
-        h("div", { class: "ti" }, "❓"),
-        h("div", { class: "tt" }, h("b", null, "Har smärtan släppt?"), h("div", { class: "small" }, "Du tog " + fu.med + " för ca " + Math.round((Date.now() - fu.due) / 60000 + 20) + " min sedan")),
-        h("div", { class: "tb" },
-          h("button", { class: "mini ok", onclick: () => A.resolveSymptom(s.id) }, "Ja"),
-          h("button", { class: "mini", onclick: () => { st().followup.due = Date.now() + 10 * 60000; save(); rerender(); } }, "Inte än"))));
-      else { st().followup = null; save(); }
-    }
-    due.forEach(it => {
-      const act = {
-        med: () => A.logMed(it.id),
-        bp: () => A.bp(),
-        sleep: () => A.sleepDiary(it.key.split(":")[1]),
-        eve: () => A.evening(it.key.split(":")[1])
-      }[it.kind];
-      card.append(h("div", { class: "todoitem" },
-        h("div", { class: "ti" }, it.icon),
-        h("div", { class: "tt" }, h("b", null, it.title), h("div", { class: "small" }, it.body)),
-        h("div", { class: "tb" },
-          h("button", { class: "mini ok", onclick: act }, it.kind === "med" ? "Tagit" : "Gör"),
-          h("button", { class: "mini", title: "Hoppa över idag", onclick: () => { getDayOf(k).dismissed[it.key] = true; save(); rerender(); } }, "✕"))));
-    });
-    root.append(card);
-  }
-
-  /* --- Pågående episoder --- */
-  const open = A.openSymptoms(), oh = A.openHives();
-  if (open.length || oh.length) {
-    const card = h("div", { class: "card active" }, h("h2", null, "Pågår"));
-    open.forEach(s => card.append(h("div", { class: "todoitem" },
-      h("div", { class: "ti" }, "😣"),
-      h("div", { class: "tt" }, h("b", null, (s.kinds || [s.kind]).map(A.symLabel).join(", ")), h("div", { class: "small" }, "Sedan " + hm(s.ts) + " · styrka " + s.sev + "/5 · " + fmtDur((Date.now() - s.ts) / 60000))),
-      h("div", { class: "tb col" },
-        h("button", { class: "mini", onclick: () => A.logMed("novalucol") }, "Novalucol"),
-        h("button", { class: "mini", onclick: () => A.logMed("galieve") }, "Galieve"),
-        h("button", { class: "mini ok", onclick: () => A.resolveSymptom(s.id) }, "Har släppt")))));
-    oh.forEach(s => card.append(h("div", { class: "todoitem" },
-      h("div", { class: "ti" }, "🔴"),
-      h("div", { class: "tt" }, h("b", null, "Utslag" + (s.areas?.length ? ": " + s.areas.join(", ") : "")), h("div", { class: "small" }, "Sedan " + hm(s.ts) + " · " + s.sev + "/5 · " + fmtDur((Date.now() - s.ts) / 60000))),
-      h("div", { class: "tb" }, h("button", { class: "mini ok", onclick: () => A.endHives(s.id) }, "Borta")))));
-    root.append(card);
-  }
-
-  /* --- Tidslinje för dagen: kaffestopp / matstopp / läggdags --- */
-  const cs = coffeeStopTs(now), ms = mealStopTs(now), bt = bedTs(now);
-  const chip = (icon, label, ts) => {
-    const left = ts - Date.now();
-    return h("div", { class: "cd" + (left <= 0 ? " passed" : left < 3600000 ? " soon" : "") },
-      h("div", { class: "cdi" }, icon), h("div", null, h("div", { class: "cdl" }, label + " " + hm(ts)), h("div", { class: "cdv" }, left <= 0 ? "passerat" : "om " + fmtDur(left / 60000))));
-  };
-  root.append(h("div", { class: "cds" }, chip("☕", "Kaffestopp", cs), chip("🍽️", "Matstopp", ms), chip("🛏️", "Läggdags", bt)));
+  root.append(h("p", { class: "lead" }, "Tryck + när du tar en prilla. Timern säger när du ska spotta ut och när pausen är slut."));
 
   /* --- Timer --- */
   const tc = h("div", { class: "card timer", id: "timerCard" },
@@ -101,23 +43,6 @@ export function renderToday(root) {
   pc.append(h("button", { class: "bigbtn crave", onclick: A.craving }, "🫁 Sug – hjälp mig vänta"));
   root.append(pc);
 
-  /* --- Snabblogg --- */
-  const q = (icon, label, fn, cls) => h("button", { class: "qbtn " + (cls || ""), onclick: fn }, h("span", { class: "qi" }, icon), h("span", null, label));
-  root.append(h("div", { class: "card" }, h("h2", null, "Snabblogg"),
-    h("div", { class: "qgrid" },
-      q("😣", "Fick ont", A.symptom, "red"),
-      q("💊", "Medicin", A.medPicker),
-      q("🍽️", "Mat & dryck", () => A.food()),
-      q("☕", "Kaffe", () => A.quickDrink("Kaffe")),
-      q("🥤", "Kolsyrat", () => A.quickDrink("Kolsyrat")),
-      q("💧", "Vatten", () => A.quickDrink("Vatten")),
-      q("🩺", "Blodtryck", A.bp),
-      q("🔴", "Utslag", A.hives, "red"),
-      q("😴", "Sömndagbok", () => A.sleepDiary()),
-      q("🌙", "Kvällskoll", () => A.evening()),
-      q("📝", "Anteckning", A.note),
-      q("📖", "Dagbok", () => location.hash = "#dagbok"))));
-
   /* --- Dagens siffror --- */
   const saved = Math.max(0, S().oldLevelMg - sn.mg), pct = Math.round(saved / S().oldLevelMg * 100);
   const medsToday = eventsOn(k, "med");
@@ -145,19 +70,11 @@ export function renderToday(root) {
   const tip = taperTip();
   if (tip) root.append(tip);
 
-  /* --- Varningssignaler --- */
-  root.append(h("details", { class: "card warncard" },
-    h("summary", null, "⚠️ När ska jag söka vård?"),
-    h("div", { html: `
-      <p><b>Ring 112</b> vid bröstsmärta med andnöd, kallsvett, illamående eller smärta som strålar ut i arm, käke eller rygg. Även vid svullnad i tunga/svalg eller andningsbesvär (allergisk reaktion).</p>
-      <p><b>Kontakta vårdcentralen / 1177</b> om du får svårt att svälja mat (det fastnar), går ner i vikt utan att försöka, kräks blod eller kaffesumpsliknande, får svart avföring, om besvären inte blir bättre trots behandlingen – eller om blodtrycket ligger på 180/110 eller högre.</p>
-      <p class="d"><b>Allergi:</b> ${S().allergies ? S().allergies.replace(/[<>&]/g, "") : "–"}. Ta aldrig Ipren, Treo, Magnecyl, Naproxen, Voltaren eller annan NSAID. Paracetamol (Alvedon) är alternativet – kontrollera att det inte är brustabletter med citronsyra.</p>` })));
-
   updateTimer();
 }
 
 let rerender = () => { };
-export function setTodayRerender(fn) { rerender = fn; }
+export function setSnusRerender(fn) { rerender = fn; }
 
 /** Föreslår att sänka maxmålet om du hållit dig under det 7 dagar i rad */
 function taperTip() {
